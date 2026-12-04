@@ -1,8 +1,7 @@
-package com.ultikits.plugins.login.commands;
+package com.ultikits.plugins.login.service;
 
 import com.ultikits.plugins.login.UltiLogin;
 import com.ultikits.plugins.login.config.LoginConfig;
-import com.ultikits.plugins.login.service.LoginService;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.config.ConfigOverride;
@@ -14,6 +13,7 @@ import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
 import java.net.InetSocketAddress;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -65,14 +65,21 @@ class AuthenticationDispatchTest {
         expect(server, player, "l ExamplePass7", "login.auth.login_success");
         assertThat(service.isLoggedIn(player.getUniqueId())).isTrue();
 
-        service.invalidateSession(player.getUniqueId());
-        expect(server, player, "l WrongPass7", "login.auth.attempts_remaining", Arg.number("count", 1));
-        assertThat(service.isLoggedIn(player.getUniqueId())).isFalse();
-        expect(server, player, "l WrongPass7", "login.auth.account_locked", Arg.number("time", config.getLockoutDuration()));
-        assertThat(service.isLocked(player)).isTrue();
-        long remaining = service.getRemainingLockoutTime(player);
-        expect(server, player, "l ExamplePass7", "login.auth.account_locked", Arg.number("time", remaining));
-        assertThat(service.isLoggedIn(player.getUniqueId())).isFalse();
+        var now = new AtomicLong(System.currentTimeMillis());
+        service.setClock(now::get);
+        try {
+            service.invalidateSession(player.getUniqueId());
+            expect(server, player, "l WrongPass7", "login.auth.attempts_remaining", Arg.number("count", 1));
+            assertThat(service.isLoggedIn(player.getUniqueId())).isFalse();
+            long lockout = config.getLockoutDuration();
+            expect(server, player, "l WrongPass7", "login.auth.account_locked", Arg.number("time", lockout));
+            assertThat(service.isLocked(player)).isTrue();
+            now.addAndGet(1_000L);
+            expect(server, player, "l ExamplePass7", "login.auth.account_locked", Arg.number("time", lockout - 1));
+            assertThat(service.isLoggedIn(player.getUniqueId())).isFalse();
+        } finally {
+            service.setClock(System::currentTimeMillis);
+        }
     }
 
     @Test
