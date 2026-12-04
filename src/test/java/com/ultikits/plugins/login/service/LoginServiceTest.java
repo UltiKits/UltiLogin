@@ -27,7 +27,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Server;
 import org.bukkit.World;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.inventory.Inventory;
@@ -664,34 +663,12 @@ class LoginServiceTest {
 
         @Test
         @DisplayName("both bundled catalogues carry the wrong-password text, red like the replies beside it")
-        void bundledCataloguesCarryTheText() throws Exception {
-            for (String language : new String[] {"en", "zh"}) {
-                // .json only: the .yml copies were never read by the framework and are removed
-                // (UltiKits/UltiLogin#20); UltiLoginLanguageCatalogueTest refuses a second catalogue.
-                for (String extension : new String[] {".json"}) {
-                    String resource = "lang/" + language + extension;
-                    String value = catalogueValue(resource, "wrong_password");
-                    assertThat(value).as(resource).isNotNull().startsWith("&c");
-                    assertThat(value.substring(2).trim()).as(resource).isNotEmpty();
-                    assertThat(value).as(resource + " takes no placeholder").doesNotContain("{");
-                }
-            }
-            assertThat(catalogueValue("lang/en.json", "wrong_password"))
-                    .isNotEqualTo(catalogueValue("lang/zh.json", "wrong_password"));
-        }
-
-        private String catalogueValue(String resource, String key) throws Exception {
-            try (java.io.InputStream in =
-                         LoginServiceTest.class.getClassLoader().getResourceAsStream(resource)) {
-                assertThat(in).as(resource + " is on the classpath").isNotNull();
-                java.io.Reader reader = new java.io.InputStreamReader(in, StandardCharsets.UTF_8);
-                if (resource.endsWith(".json")) {
-                    com.google.gson.JsonObject object =
-                            com.google.gson.JsonParser.parseReader(reader).getAsJsonObject();
-                    return object.has(key) ? object.get(key).getAsString() : null;
-                }
-                return YamlConfiguration.loadConfiguration(reader).getString(key);
-            }
+        void bundledCataloguesCarryTheText() {
+            var key = messages.key("login.auth.wrong_password");
+            assertThat(messages.render(key, Locale.ENGLISH))
+                    .isEqualTo(Component.text("Wrong password! Please try again.", NamedTextColor.RED));
+            assertThat(messages.render(key, Locale.SIMPLIFIED_CHINESE))
+                    .isEqualTo(Component.text("密码错误！请重试。", NamedTextColor.RED));
         }
     }
 

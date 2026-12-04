@@ -1,15 +1,15 @@
 package com.ultikits.plugins.login.service;
 
 import com.ultikits.plugins.login.UltiLogin;
-import com.ultikits.plugins.login.UltiLoginTestHelper;
 import com.ultikits.plugins.login.config.LoginConfig;
+import com.ultikits.ultitools.UltiTools;
+import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.manager.ConfigManager;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.mockito.stubbing.Answer;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -24,8 +24,6 @@ import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.RETURNS_DEFAULTS;
-import static org.mockito.Mockito.mock;
 
 /**
  * What {@code allowed-commands: []} in {@code config/login.yml} does on UltiTools 6.3.0
@@ -42,6 +40,7 @@ import static org.mockito.Mockito.mock;
  * WARNING from the framework's own logger. No test in this module ever assumed that an empty list blocks every
  * command: the module's other tests stub {@code getAllowedCommands()} with a non-empty list.
  */
+@UltiToolsTest(UltiLogin.class)
 class AllowedCommandsEmptyListTest {
 
     private static final List<String> DECLARED_DEFAULT =
@@ -51,19 +50,19 @@ class AllowedCommandsEmptyListTest {
     private static final Logger FRAMEWORK_LOGGER =
             Logger.getLogger("com.ultikits.ultitools.abstracts.AbstractConfigEntity");
 
-    @TempDir
-    Path configRoot;
+    @Autowired private UltiLogin module;
+    @Autowired private LoginConfig config;
+    @Autowired private LoginService service;
 
     private final List<String> warnings = new ArrayList<>();
     private Handler capture;
     private File loginYml;
+    private byte[] originalConfig;
 
     @BeforeEach
     void setUp() throws Exception {
-        UltiLoginTestHelper.bootstrapLiveServer();
-        UltiLoginTestHelper.setUp();
-        loginYml = configRoot.resolve("config").resolve("login.yml").toFile();
-        assertThat(loginYml.getParentFile().mkdirs()).as("temp config directory must be created").isTrue();
+        loginYml = Path.of(module.getResourceFolderPath(), LoginConfig.CONFIG_FILE).toFile();
+        originalConfig = Files.readAllBytes(loginYml.toPath());
         capture = new Handler() {
             @Override
             public void publish(LogRecord record) {
@@ -87,9 +86,13 @@ class AllowedCommandsEmptyListTest {
 
     @AfterEach
     void tearDown() throws Exception {
-        FRAMEWORK_LOGGER.removeHandler(capture);
-        UltiLoginTestHelper.tearDown();
-        UltiLoginTestHelper.tearDownLiveServer();
+        if (capture != null) {
+            FRAMEWORK_LOGGER.removeHandler(capture);
+        }
+        if (originalConfig != null) {
+            Files.write(loginYml.toPath(), originalConfig);
+            UltiTools.getInstance().getConfigManager().reloadConfigs(module);
+        }
     }
 
     @Test
@@ -200,22 +203,10 @@ class AllowedCommandsEmptyListTest {
         Files.write(loginYml.toPath(), yaml.getBytes(StandardCharsets.UTF_8));
     }
 
-    private Loaded load() throws Exception {
-        UltiLogin plugin = mock(UltiLogin.class, (Answer<Object>) invocation -> {
-            String name = invocation.getMethod().getName();
-            if ("getConfigFile".equals(name)) {
-                return new File(configRoot.toFile(), (String) invocation.getArguments()[0]);
-            }
-            if ("getConfigFolder".equals(name) || "getResourceFolderPath".equals(name)) {
-                return configRoot.toFile().getAbsolutePath();
-            }
-            return RETURNS_DEFAULTS.answer(invocation);
-        });
-        LoginConfig config = new LoginConfig();
-        ConfigManager configManager = new ConfigManager();
-        configManager.register(plugin, config);
-        LoginService service = new LoginService(plugin, config);
-        return new Loaded(plugin, config, configManager, service);
+    private Loaded load() {
+        ConfigManager configManager = UltiTools.getInstance().getConfigManager();
+        configManager.reloadConfigs(module);
+        return new Loaded(module, config, configManager, service);
     }
 
     private static final class Loaded {

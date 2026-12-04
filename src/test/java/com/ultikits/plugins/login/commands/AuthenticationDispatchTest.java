@@ -13,6 +13,8 @@ import org.junit.jupiter.api.Test;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
+import java.net.InetSocketAddress;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 @UltiToolsTest(value = UltiLogin.class, config = {
@@ -31,6 +33,7 @@ class AuthenticationDispatchTest {
     @Test
     void onlyMatchingValidCredentialsRegisterAnAccountAndExistingAccountsAreUnchanged(ServerMock server) {
         PlayerMock player = addPlayer(server, "RegisterAttempt");
+        player.setAddress(new InetSocketAddress("192.0.2.11", 25565));
         expect(server, player, "register bad bad", "login.auth.password_too_short", Arg.number("min", 6));
         assertThat(service.isRegistered(player.getUniqueId())).isFalse();
         expect(server, player, "register ExamplePass7 Mismatched7", "login.auth.password_mismatch");
@@ -54,6 +57,7 @@ class AuthenticationDispatchTest {
     @Test
     void loginRequiresAnAccountAndLockoutBlocksEvenTheCorrectPassword(ServerMock server) {
         PlayerMock player = addPlayer(server, "LoginAttempt");
+        player.setAddress(new InetSocketAddress("192.0.2.12", 25565));
         expect(server, player, "login ExamplePass7", "login.auth.not_registered");
         expect(server, player, "register ExamplePass7 ExamplePass7", "login.auth.register_success");
         expect(server, player, "login WrongPass7", "login.auth.already_logged");
@@ -74,6 +78,7 @@ class AuthenticationDispatchTest {
     @Test
     void onlyAValidAuthenticatedChangeReplacesTheStoredCredential(ServerMock server) {
         PlayerMock player = addPlayer(server, "ChangeAttempt");
+        player.setAddress(new InetSocketAddress("192.0.2.13", 25565));
         player.setOp(true);
         expect(server, player, "cpw ExamplePass7 NewPass7 NewPass7", "login.auth.please_login_first");
         expect(server, player, "register ExamplePass7 ExamplePass7", "login.auth.register_success");

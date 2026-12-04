@@ -6,6 +6,10 @@ import com.ultikits.plugins.login.gui.CredentialGuiListener;
 import com.ultikits.plugins.login.gui.LoginGUIPage;
 import com.ultikits.plugins.login.gui.RegisterGUIPage;
 import com.ultikits.plugins.login.service.LoginService;
+import com.ultikits.ultitools.scheduling.Scheduler;
+import com.ultikits.ultitools.scheduling.TaskContext;
+import com.ultikits.ultitools.scheduling.TaskHandle;
+import com.ultikits.ultitools.scheduling.Ticks;
 
 
 
@@ -72,6 +76,12 @@ class CredentialGuiIdentityTest {
         Bukkit.getPluginManager().registerEvents(new CredentialGuiListener(), MockBukkit.createMockPlugin());
 
         loginService = mock(LoginService.class);
+        Scheduler scheduler = mock(Scheduler.class);
+        TaskContext tasks = mock(TaskContext.class);
+        lenient().when(loginService.scheduler()).thenReturn(scheduler);
+        lenient().when(scheduler.entity(org.mockito.ArgumentMatchers.any())).thenReturn(tasks);
+        lenient().when(tasks.runLater(org.mockito.ArgumentMatchers.eq(Ticks.of(10)), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(mock(TaskHandle.class));
         config = UltiLoginTestHelper.createDefaultConfig();
         lenient().when(loginService.getConfig()).thenReturn(config);
         lenient().when(config.getGuiLoginTitle()).thenReturn("&6Enter Password");
