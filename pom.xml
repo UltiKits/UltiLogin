@@ -140,7 +140,7 @@
                     <execution>
                         <id>default-testCompile</id>
                         <configuration>
-                            <proc>none</proc>
+                            <fork>true</fork>
                         </configuration>
                     </execution>
                 </executions>
