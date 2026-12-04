@@ -7,8 +7,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Consumer;
 
-import com.ultikits.plugins.login.util.Placeholders;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.plugins.login.util.LoginText;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.text.Text;
 
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -61,10 +63,10 @@ public final class RemovedConfigKeys {
      * its own case, so a key added to {@link #REMOVED} without guidance fails loudly rather than
      * printing someone else's.
      */
-    private static String reasonFor(String removedKey, UltiToolsPlugin plugin) {
+    private static Text reasonFor(String removedKey, Messages messages) {
         switch (removedKey) {
             case "messages.wrong-password":
-                return plugin.i18n("removed_key_reason_wrong_password");
+                return Text.of(messages.key("login.removed.key_reason_wrong_password"));
             default:
                 throw new IllegalStateException("No guidance for removed key " + removedKey);
         }
@@ -80,9 +82,9 @@ public final class RemovedConfigKeys {
      *
      * @param configFile the operator's {@code config/login.yml}; may be {@code null}
      * @param warn       where to send each warning, normally the module logger's warn method
-     * @param plugin     the module, whose language file supplies the warning's text
+     * @param messages   the module's message catalogue
      */
-    public static void warnAboutLeftovers(File configFile, Consumer<String> warn, UltiToolsPlugin plugin) {
+    public static void warnAboutLeftovers(File configFile, Consumer<String> warn, Messages messages) {
         if (configFile == null || !configFile.isFile()) {
             return;
         }
@@ -98,10 +100,10 @@ public final class RemovedConfigKeys {
                 // still named in the sentence for any consumer that does not.
                 // One pass: the operator's path is inserted exactly as it is, even when a directory
                 // name contains a placeholder token (the class of UltiKits/UltiMail#37).
-                warn.accept(Placeholders.fill(plugin.i18n("removed_key_warning"),
-                        "{FILE}", configFile.getPath(),
-                        "{KEY}", entry.getKey(),
-                        "{REASON}", reasonFor(entry.getKey(), plugin)));
+                warn.accept(LoginText.serverPlain(messages, "login.removed.key_warning",
+                        Arg.string("file", configFile.getPath()),
+                        Arg.string("key", entry.getKey()),
+                        Arg.text("reason", reasonFor(entry.getKey(), messages))));
             }
         }
     }

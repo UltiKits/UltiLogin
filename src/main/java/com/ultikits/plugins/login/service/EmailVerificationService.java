@@ -7,6 +7,8 @@ import com.ultikits.ultitools.annotations.Scheduled;
 import com.ultikits.ultitools.interfaces.DataOperator;
 import com.ultikits.ultitools.services.EmailService;
 
+import com.ultikits.ultitools.text.Arg;
+
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
@@ -91,7 +93,7 @@ public class EmailVerificationService {
     public BindResult requestEmailBind(Player player, String email) {
         EmailService svc = getEmailService();
         if (svc == null || !svc.isEnabled()) {
-            return new BindResult(false, "email_not_enabled");
+            return new BindResult(false, "login.email.not_enabled");
         }
 
         UUID uuid = player.getUniqueId();
@@ -113,25 +115,25 @@ public class EmailVerificationService {
         String serverName = Bukkit.getServer().getName();
         boolean sent = svc.sendVerificationCodeEmail(emailLower, code, serverName, expiryMinutes);
         if (!sent) {
-            return new BindResult(false, "email_send_failed");
+            return new BindResult(false, "login.email.send_failed");
         }
 
         pendingBinds.put(uuid, new PendingVerification(emailLower, code, System.currentTimeMillis()));
         lastSendTime.put(uuid, System.currentTimeMillis());
 
-        return new BindResult(true, "email_bind_prompt", "{EMAIL}", emailLower);
+        return new BindResult(true, "login.email.bind_prompt", Arg.string("email", emailLower));
     }
 
     private BindResult validateEmailBind(UUID uuid, String email) {
         AccountData account = loginService.getAccount(uuid);
         if (account != null && account.isEmailVerified() && account.getEmail() != null && !account.getEmail().isEmpty()) {
-            return new BindResult(false, "email_already_bound", "{EMAIL}", account.getEmail());
+            return new BindResult(false, "login.email.already_bound", Arg.string("email", account.getEmail()));
         }
         if (!EMAIL_PATTERN.matcher(email).matches()) {
-            return new BindResult(false, "email_invalid_format");
+            return new BindResult(false, "login.email.invalid_format");
         }
         if (isDomainBlocked(email)) {
-            return new BindResult(false, "email_domain_blocked");
+            return new BindResult(false, "login.email.domain_blocked");
         }
         String emailLower = email.toLowerCase();
         List<AccountData> existingAccounts = dataOperator.query()
@@ -139,8 +141,8 @@ public class EmailVerificationService {
                 .and("email_verified").eq(true)
                 .list();
         if (existingAccounts.size() >= emailConfig.getMaxAccountsPerEmail()) {
-            return new BindResult(false, "email_max_accounts",
-                    "{MAX}", String.valueOf(emailConfig.getMaxAccountsPerEmail()));
+            return new BindResult(false, "login.email.max_accounts",
+                    Arg.number("max", emailConfig.getMaxAccountsPerEmail()));
         }
         return null;
     }
@@ -161,7 +163,7 @@ public class EmailVerificationService {
             long elapsed = (System.currentTimeMillis() - lastSend) / 1000;
             if (elapsed < emailConfig.getCooldownSeconds()) {
                 long remaining = emailConfig.getCooldownSeconds() - elapsed;
-                return new BindResult(false, "email_cooldown", "{TIME}", String.valueOf(remaining));
+                return new BindResult(false, "login.email.cooldown", Arg.number("time", remaining));
             }
         }
         return null;
@@ -179,14 +181,14 @@ public class EmailVerificationService {
 
         PendingVerification pending = pendingBinds.get(uuid);
         if (pending == null) {
-            return new VerifyResult(false, "email_no_pending");
+            return new VerifyResult(false, "login.email.no_pending");
         }
 
         // Check expired
         long elapsed = System.currentTimeMillis() - pending.createdAt;
         if (elapsed > emailConfig.getCodeExpirySeconds() * 1000L) {
             pendingBinds.remove(uuid);
-            return new VerifyResult(false, "email_code_expired");
+            return new VerifyResult(false, "login.email.code_expired");
         }
 
         // Check code match (case-insensitive)
@@ -194,10 +196,10 @@ public class EmailVerificationService {
             pending.attempts++;
             if (pending.attempts >= emailConfig.getMaxAttempts()) {
                 pendingBinds.remove(uuid);
-                return new VerifyResult(false, "email_code_max_attempts");
+                return new VerifyResult(false, "login.email.code_max_attempts");
             }
             int remaining = emailConfig.getMaxAttempts() - pending.attempts;
-            return new VerifyResult(false, "email_code_invalid", "{COUNT}", String.valueOf(remaining));
+            return new VerifyResult(false, "login.email.code_invalid", Arg.number("count", remaining));
         }
 
         // Update AccountData
@@ -206,7 +208,7 @@ public class EmailVerificationService {
             account.setEmail(pending.email);
             account.setEmailVerified(true);
             AccountWrites.update(dataOperator, plugin.getLogger(), account,
-                    plugin.i18n("log_account_email_update_failed"), plugin.i18n("log_account_row_gone"));
+                    loginService.logText("login.log.account_email_update_failed"), loginService.logText("login.log.account_row_gone"));
         }
 
         // Execute rewards if enabled
@@ -217,7 +219,7 @@ public class EmailVerificationService {
         // Clean up
         pendingBinds.remove(uuid);
 
-        return new VerifyResult(true, "email_bind_success");
+        return new VerifyResult(true, "login.email.bind_success");
     }
 
     // ==================== Password Recovery Flow ====================
@@ -232,21 +234,21 @@ public class EmailVerificationService {
         // Check EmailService is enabled
         EmailService svc = getEmailService();
         if (svc == null || !svc.isEnabled()) {
-            return new RecoverResult(false, "email_not_enabled");
+            return new RecoverResult(false, "login.email.not_enabled");
         }
 
         UUID uuid = player.getUniqueId();
 
         // Check registered
         if (!loginService.isRegistered(uuid)) {
-            return new RecoverResult(false, "recover_not_registered");
+            return new RecoverResult(false, "login.recover.not_registered");
         }
 
         // Check has bound + verified email
         AccountData account = loginService.getAccount(uuid);
         if (account == null || !account.isEmailVerified()
                 || account.getEmail() == null || account.getEmail().isEmpty()) {
-            return new RecoverResult(false, "recover_no_email");
+            return new RecoverResult(false, "login.recover.no_email");
         }
 
         // Check cooldown
@@ -255,7 +257,7 @@ public class EmailVerificationService {
             long elapsed = (System.currentTimeMillis() - lastSend) / 1000;
             if (elapsed < emailConfig.getCooldownSeconds()) {
                 long remaining = emailConfig.getCooldownSeconds() - elapsed;
-                return new RecoverResult(false, "email_cooldown", "{TIME}", String.valueOf(remaining));
+                return new RecoverResult(false, "login.email.cooldown", Arg.number("time", remaining));
             }
         }
 
@@ -265,14 +267,14 @@ public class EmailVerificationService {
         String serverName = Bukkit.getServer().getName();
         boolean sent = svc.sendVerificationCodeEmail(account.getEmail(), code, serverName, expiryMinutes);
         if (!sent) {
-            return new RecoverResult(false, "email_send_failed");
+            return new RecoverResult(false, "login.email.send_failed");
         }
 
         // Store pending recovery
         pendingRecoveries.put(uuid, new PendingVerification(account.getEmail(), code, System.currentTimeMillis()));
         lastSendTime.put(uuid, System.currentTimeMillis());
 
-        return new RecoverResult(true, "recover_email_sent");
+        return new RecoverResult(true, "login.recover.email_sent");
     }
 
     /**
@@ -287,14 +289,14 @@ public class EmailVerificationService {
 
         PendingVerification pending = pendingRecoveries.get(uuid);
         if (pending == null) {
-            return new RecoverVerifyResult(false, "email_no_pending");
+            return new RecoverVerifyResult(false, "login.email.no_pending");
         }
 
         // Check expired
         long elapsed = System.currentTimeMillis() - pending.createdAt;
         if (elapsed > emailConfig.getCodeExpirySeconds() * 1000L) {
             pendingRecoveries.remove(uuid);
-            return new RecoverVerifyResult(false, "email_code_expired");
+            return new RecoverVerifyResult(false, "login.email.code_expired");
         }
 
         // Check code match
@@ -302,10 +304,10 @@ public class EmailVerificationService {
             pending.attempts++;
             if (pending.attempts >= emailConfig.getMaxAttempts()) {
                 pendingRecoveries.remove(uuid);
-                return new RecoverVerifyResult(false, "email_code_max_attempts");
+                return new RecoverVerifyResult(false, "login.email.code_max_attempts");
             }
             int remaining = emailConfig.getMaxAttempts() - pending.attempts;
-            return new RecoverVerifyResult(false, "email_code_invalid", "{COUNT}", String.valueOf(remaining));
+            return new RecoverVerifyResult(false, "login.email.code_invalid", Arg.number("count", remaining));
         }
 
         // Store verified IP for IP restriction
@@ -315,7 +317,7 @@ public class EmailVerificationService {
         // Clean up pending
         pendingRecoveries.remove(uuid);
 
-        return new RecoverVerifyResult(true, "recover_code_verified");
+        return new RecoverVerifyResult(true, "login.recover.code_verified");
     }
 
     /**
@@ -398,7 +400,7 @@ public class EmailVerificationService {
         }
         for (String command : emailConfig.getRewardCommands()) {
             String resolved = command.replace("%player%", player.getName());
-            Bukkit.getScheduler().runTask(bukkitPlugin, () ->
+            loginService.scheduler().global().run(() ->
                     Bukkit.dispatchCommand(Bukkit.getConsoleSender(), resolved));
         }
     }
@@ -425,17 +427,17 @@ public class EmailVerificationService {
     public static class BindResult {
         private final boolean success;
         private final String messageKey;
-        private final String[] replacements;
+        private final Arg[] arguments;
 
-        public BindResult(boolean success, String messageKey, String... replacements) {
+        public BindResult(boolean success, String messageKey, Arg... arguments) {
             this.success = success;
             this.messageKey = messageKey;
-            this.replacements = replacements;
+            this.arguments = arguments;
         }
 
         public boolean isSuccess() { return success; }
         public String getMessageKey() { return messageKey; }
-        public String[] getReplacements() { return replacements; }
+        public Arg[] getArguments() { return arguments; }
     }
 
     /**
@@ -444,17 +446,17 @@ public class EmailVerificationService {
     public static class VerifyResult {
         private final boolean success;
         private final String messageKey;
-        private final String[] replacements;
+        private final Arg[] arguments;
 
-        public VerifyResult(boolean success, String messageKey, String... replacements) {
+        public VerifyResult(boolean success, String messageKey, Arg... arguments) {
             this.success = success;
             this.messageKey = messageKey;
-            this.replacements = replacements;
+            this.arguments = arguments;
         }
 
         public boolean isSuccess() { return success; }
         public String getMessageKey() { return messageKey; }
-        public String[] getReplacements() { return replacements; }
+        public Arg[] getArguments() { return arguments; }
     }
 
     /**
@@ -463,17 +465,17 @@ public class EmailVerificationService {
     public static class RecoverResult {
         private final boolean success;
         private final String messageKey;
-        private final String[] replacements;
+        private final Arg[] arguments;
 
-        public RecoverResult(boolean success, String messageKey, String... replacements) {
+        public RecoverResult(boolean success, String messageKey, Arg... arguments) {
             this.success = success;
             this.messageKey = messageKey;
-            this.replacements = replacements;
+            this.arguments = arguments;
         }
 
         public boolean isSuccess() { return success; }
         public String getMessageKey() { return messageKey; }
-        public String[] getReplacements() { return replacements; }
+        public Arg[] getArguments() { return arguments; }
     }
 
     /**
@@ -482,17 +484,17 @@ public class EmailVerificationService {
     public static class RecoverVerifyResult {
         private final boolean success;
         private final String messageKey;
-        private final String[] replacements;
+        private final Arg[] arguments;
 
-        public RecoverVerifyResult(boolean success, String messageKey, String... replacements) {
+        public RecoverVerifyResult(boolean success, String messageKey, Arg... arguments) {
             this.success = success;
             this.messageKey = messageKey;
-            this.replacements = replacements;
+            this.arguments = arguments;
         }
 
         public boolean isSuccess() { return success; }
         public String getMessageKey() { return messageKey; }
-        /** Placeholder/value pairs for the message, as {@link VerifyResult} carries them (UltiKits/UltiLogin#21). */
-        public String[] getReplacements() { return replacements; }
+        /** Typed arguments for the message, as {@link VerifyResult} carries them (UltiKits/UltiLogin#21). */
+        public Arg[] getArguments() { return arguments; }
     }
 }

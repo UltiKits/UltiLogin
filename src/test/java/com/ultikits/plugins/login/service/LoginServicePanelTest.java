@@ -1,28 +1,33 @@
 package com.ultikits.plugins.login.service;
 
+import com.ultikits.plugins.login.UltiLogin;
 import com.ultikits.plugins.login.UltiLoginTestHelper;
+import com.ultikits.plugins.login.config.ConfigTextDefaults;
 import com.ultikits.plugins.login.config.LoginConfig;
 import com.ultikits.plugins.login.entity.AccountData;
-import com.ultikits.plugins.login.i18n.CatalogueText;
 import com.ultikits.plugins.login.listener.LoginProtectionListener;
 import com.ultikits.plugins.login.service.PlayerLinkPort.LinkCreation;
 import com.ultikits.plugins.login.service.PlayerLinkPort.LinkEventHandler;
 import com.ultikits.plugins.login.service.PlayerLinkPort.LinkFailure;
 import com.ultikits.plugins.login.service.PlayerLinkPort.LinkProof;
-import com.ultikits.ultitools.UltiTools;
+import com.ultikits.plugins.login.util.LoginText;
+import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.interfaces.DataOperator;
 import com.ultikits.ultitools.interfaces.Query;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.time.TestTime;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 
-import org.bukkit.ChatColor;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Server;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
-import org.bukkit.plugin.Plugin;
-import org.bukkit.scheduler.BukkitScheduler;
-import org.bukkit.scheduler.BukkitTask;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -30,9 +35,11 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedStatic;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.scheduler.paper.FoliaEntityScheduler;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -41,19 +48,18 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -63,13 +69,10 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -80,16 +83,19 @@ import static org.mockito.Mockito.when;
  * {@code /panel} on the framework's player-link API: what the create carries, the per-address precheck, every
  * failure, the invalidation fences, and the login-timeout pause while a link is pending.
  * <p>
- * Links are created through a fake {@link PlayerLinkPort}; main-thread callbacks run inline. The port is the module's
+ * Links are created through a fake {@link PlayerLinkPort}; main-thread callbacks run on test server ticks. The port is the module's
  * only route to UltiCloud: {@link NoHttpOfItsOwn} proves from the compiled classes that the module references no HTTP
  * client, neither a JDK connection type nor a framework HTTP or cloud utility, so it makes no HTTP request of its own.
  */
 @DisplayName("LoginService /panel creation, fences and timeout pause")
+@UltiToolsTest(UltiLogin.class)
 class LoginServicePanelTest {
 
     private static final String LINK_URL = "https://panel.example/link/";
 
     private LoginService service;
+    @Autowired private LoginService liveService;
+    @Autowired private Messages messages;
     private LoginConfig config;
     @SuppressWarnings("unchecked")
     private final DataOperator<AccountData> dataOperator = mock(DataOperator.class);
@@ -97,16 +103,15 @@ class LoginServicePanelTest {
     private final Query<AccountData> mockQuery = mock(Query.class);
 
     private Server server;
+    private ServerMock realServer;
+    private TestTime time;
     private Player player;
     private UUID playerUuid;
-
-    private MockedStatic<UltiTools> ultiTools;
 
     /** The service's clock, in milliseconds; tests move it with {@link #advance(int)}. */
     private final long[] now = {1_000_000_000L};
 
     private FakePort port;
-    private BukkitScheduler scheduler;
 
     /** One recorded create. */
     private static final class Create {
@@ -162,8 +167,11 @@ class LoginServicePanelTest {
     }
 
     @BeforeEach
-    void setUp() throws Exception {
-        server = UltiLoginTestHelper.bootstrapLiveServer();
+    void setUp(ServerMock realServer) throws Exception {
+        this.realServer = realServer;
+        time = new TestTime(realServer);
+        server = spy(realServer);
+        UltiLoginTestHelper.setFixtureField(Bukkit.class, null, "server", server);
         UltiLoginTestHelper.setUp();
 
         config = UltiLoginTestHelper.createDefaultConfig();
@@ -181,35 +189,27 @@ class LoginServicePanelTest {
         when(mockQuery.limit(anyInt())).thenReturn(mockQuery);
 
         service = new LoginService(UltiLoginTestHelper.getMockPlugin(), config);
+        UltiLoginTestHelper.setFixtureField(LoginService.class, service, "messages", messages);
+        UltiLoginTestHelper.setFixtureField(LoginService.class, service, "scheduler", liveService.scheduler());
         service.setClock(() -> now[0]);
         port = new FakePort();
         service.setPlayerLinkPort(port);
 
         playerUuid = UUID.randomUUID();
         player = UltiLoginTestHelper.createMockPlayer("TestPlayer", playerUuid);
+        when(player.locale()).thenReturn(Locale.SIMPLIFIED_CHINESE);
+        when(player.isValid()).thenReturn(true);
+        when(player.getScheduler()).thenReturn(new FoliaEntityScheduler(realServer.getScheduler(), player));
         when(player.getLocation()).thenReturn(new Location(null, 0, 64, 0));
         doReturn(player).when(server).getPlayer(playerUuid);
         setRegistered(true);
 
-        scheduler = spy(server.getScheduler());
-        doAnswer(invocation -> {
-            Runnable runnable = invocation.getArgument(1);
-            runnable.run();
-            return mock(BukkitTask.class);
-        }).when(scheduler).runTask(any(Plugin.class), any(Runnable.class));
-        doReturn(scheduler).when(server).getScheduler();
-
-        ultiTools = mockStatic(UltiTools.class);
     }
 
     @AfterEach
     void tearDown() throws Exception {
-        try {
-            ultiTools.close();
-        } finally {
-            UltiLoginTestHelper.tearDown();
-            UltiLoginTestHelper.tearDownLiveServer();
-        }
+        UltiLoginTestHelper.tearDown();
+        UltiLoginTestHelper.setFixtureField(Bukkit.class, null, "server", realServer);
     }
 
     // ==================== fixture helpers ====================
@@ -243,7 +243,7 @@ class LoginServicePanelTest {
 
     /** {@code /panel} as the command's worker runs it: publish the link and return its id. */
     private String openLink() {
-        LoginService.PanelLinkResult result = service.requestPanelLink(player);
+        LoginService.PanelLinkResult result = requestLink();
         assertThat(result.isSuccess()).as("the link was published: %s", result.getError()).isTrue();
         service.announcePanelPause(player);
         return result.getLinkId();
@@ -271,13 +271,34 @@ class LoginServicePanelTest {
 
     /** The player saw {@code key}'s text exactly {@code count} times, and it was looked up that often. */
     private void assertMessage(String key, int count) {
-        verify(UltiLoginTestHelper.getMockPlugin(), times(count)).i18n(key);
-        String text = ChatColor.translateAlternateColorCodes('&', CatalogueText.text("zh", key));
-        verify(player, times(count)).sendMessage(text);
+        verify(player, times(count)).sendMessage(text(key));
+    }
+
+    private Component text(String key) {
+        String fullKey = key.startsWith("panel_") ? "login.panel." + key.substring("panel_".length()) : "login.auth." + key;
+        return messages.render(messages.key(fullKey), Locale.SIMPLIFIED_CHINESE);
     }
 
     private String loggedFailure(String reason) {
-        return CatalogueText.text("zh", "log_panel_link_failed").replace("{ERROR}", reason);
+        return LoginText.serverPlain(messages, "login.log.panel_link_failed", Arg.string("error", reason));
+    }
+
+    private LoginService.PanelLinkResult requestLink() {
+        return requestLink(service.getInvalidationGeneration(playerUuid));
+    }
+
+    private LoginService.PanelLinkResult requestLink(long generation) {
+        return tickUntil(CompletableFuture.supplyAsync(() -> service.requestPanelLink(player, generation)));
+    }
+
+    private <T> T tickUntil(CompletableFuture<T> work) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!work.isDone() && System.nanoTime() < deadline) {
+            time.advanceTicks(1);
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+        }
+        assertThat(work).isCompleted();
+        return work.join();
     }
 
     // ==================== what the create carries ====================
@@ -300,7 +321,7 @@ class LoginServicePanelTest {
                 markLoggedIn();
             }
 
-            LoginService.PanelLinkResult result = service.requestPanelLink(player);
+            LoginService.PanelLinkResult result = requestLink();
 
             assertThat(result.isSuccess()).isTrue();
             assertThat(port.creates).hasSize(1);
@@ -326,7 +347,7 @@ class LoginServicePanelTest {
         @Test
         @DisplayName("a published link is pending under the gateway's link id, not under a local id")
         void publishedUnderTheLinkId() {
-            LoginService.PanelLinkResult result = service.requestPanelLink(player);
+            LoginService.PanelLinkResult result = requestLink();
 
             assertThat(result.getLinkId()).isEqualTo("L1");
             assertThat(result.getUrl()).isEqualTo(LINK_URL + "L1");
@@ -352,6 +373,30 @@ class LoginServicePanelTest {
     @DisplayName("max-register-per-ip precheck")
     class IpPrecheck {
 
+        @ParameterizedTest
+        @ValueSource(booleans = {false, true})
+        @SuppressWarnings("unchecked")
+        void unavailableAccountOrAddressLookupRefusesWithoutCreatingALink(boolean addressLookup) {
+            if (addressLookup) {
+                setRegistered(false);
+                when(config.getMaxRegisterPerIp()).thenReturn(1);
+                Query<AccountData> byIp = mock(Query.class);
+                when(mockQuery.where("register_ip")).thenReturn(byIp);
+                when(byIp.eq(any())).thenReturn(byIp);
+                when(byIp.list()).thenThrow(new IllegalStateException("address lookup unavailable"));
+            } else {
+                when(mockQuery.list()).thenThrow(new IllegalStateException("account lookup unavailable"));
+            }
+
+            LoginService.PanelLinkResult result = requestLink();
+
+            assertThat(result.isSuccess()).isFalse();
+            assertThat(result.getFailure()).isEqualTo(LoginService.PanelLinkResult.Failure.GENERIC);
+            assertThat(result.getUrl()).isNull();
+            assertThat(port.creates).isEmpty();
+            assertThat(service.hasPendingPanelRequest(playerUuid)).isFalse();
+        }
+
         @Test
         @DisplayName("a player without an account from an address at the limit is refused locally: no create, nothing pending, no pause")
         void refusedAtTheLimit() {
@@ -360,7 +405,7 @@ class LoginServicePanelTest {
             oneAccountAlreadyFromThisAddress();
             service.onPlayerJoin(player);
 
-            LoginService.PanelLinkResult result = service.requestPanelLink(player);
+            LoginService.PanelLinkResult result = requestLink();
 
             assertThat(result.isSuccess()).isFalse();
             assertThat(result.getFailure()).isEqualTo(LoginService.PanelLinkResult.Failure.IP_LIMIT);
@@ -369,7 +414,7 @@ class LoginServicePanelTest {
             @SuppressWarnings("unchecked")
             Map<UUID, Long> paused = (Map<UUID, Long>) fieldOrFail();
             assertThat(paused).as("the countdown never paused").doesNotContainKey(playerUuid);
-            verify(UltiLoginTestHelper.getMockPlugin(), never()).i18n("panel_timeout_paused");
+            assertMessage("panel_timeout_paused", 0);
         }
 
         @Test
@@ -378,7 +423,7 @@ class LoginServicePanelTest {
             setRegistered(false);
             oneAccountAlreadyFromThisAddress();
 
-            assertThat(service.requestPanelLink(player).isSuccess()).isTrue();
+            assertThat(requestLink().isSuccess()).isTrue();
             assertThat(port.creates).hasSize(1);
         }
 
@@ -388,7 +433,7 @@ class LoginServicePanelTest {
             when(config.getMaxRegisterPerIp()).thenReturn(1);
             oneAccountAlreadyFromThisAddress();
 
-            assertThat(service.requestPanelLink(player).isSuccess()).isTrue();
+            assertThat(requestLink().isSuccess()).isTrue();
         }
 
         private Object fieldOrFail() {
@@ -418,7 +463,7 @@ class LoginServicePanelTest {
         void failureMapping(LinkFailure failure, LoginService.PanelLinkResult.Failure expected, boolean logged) {
             failWith(failure);
 
-            LoginService.PanelLinkResult result = service.requestPanelLink(player);
+            LoginService.PanelLinkResult result = requestLink();
 
             assertThat(result.isSuccess()).isFalse();
             assertThat(result.getFailure()).isEqualTo(expected);
@@ -435,7 +480,7 @@ class LoginServicePanelTest {
             service.setPanelCreateCap(50L);
             port.answer = CompletableFuture::new;
 
-            LoginService.PanelLinkResult result = service.requestPanelLink(player);
+            LoginService.PanelLinkResult result = requestLink();
 
             assertThat(result.isSuccess()).isFalse();
             assertThat(result.getFailure()).isEqualTo(LoginService.PanelLinkResult.Failure.GENERIC);
@@ -452,24 +497,24 @@ class LoginServicePanelTest {
             failWith(failure);
             port.duringCreate = () -> advance(3);
 
-            assertThat(service.requestPanelLink(player).isSuccess()).isFalse();
+            assertThat(requestLink().isSuccess()).isFalse();
 
             service.checkTimeouts();
             advance(2);
             now[0]++; // Just past the original 60 s deadline: the 3 s pause must be credited.
             service.checkTimeouts();
-            verify(player, never()).kickPlayer(anyString());
+            verify(player, never()).kick(any(Component.class));
 
             now[0] += 2_999; // Exactly 63 s after joining: timeout uses a strict greater-than check.
             service.checkTimeouts();
-            verify(player, never()).kickPlayer(anyString());
+            verify(player, never()).kick(any(Component.class));
 
             now[0]++; // The first millisecond past the deadline shifted by exactly 3 s.
             service.checkTimeouts();
 
-            verify(player, times(1)).kickPlayer(anyString());
-            verify(UltiLoginTestHelper.getMockPlugin(), never()).i18n("panel_timeout_paused");
-            verify(UltiLoginTestHelper.getMockPlugin(), never()).i18n("panel_timeout_resumed");
+            verify(player, times(1)).kick(any(Component.class));
+            assertMessage("panel_timeout_paused", 0);
+            assertMessage("panel_timeout_resumed", 0);
         }
 
         @Test
@@ -478,7 +523,7 @@ class LoginServicePanelTest {
             String first = openLink();
             failWith(LinkFailure.NOT_CONNECTED);
 
-            LoginService.PanelLinkResult second = service.requestPanelLink(player);
+            LoginService.PanelLinkResult second = requestLink();
 
             assertThat(second.isSuccess()).isFalse();
             assertThat(service.isPanelRequestCurrent(playerUuid, first, service.getInvalidationGeneration(playerUuid)))
@@ -498,7 +543,7 @@ class LoginServicePanelTest {
             long generation = service.getInvalidationGeneration(playerUuid);
             port.duringCreate = () -> service.invalidateSession(playerUuid, false);
 
-            LoginService.PanelLinkResult result = service.requestPanelLink(player, generation);
+            LoginService.PanelLinkResult result = requestLink(generation);
 
             assertThat(port.creates).hasSize(1);
             assertThat(result.isSuccess()).isFalse();
@@ -513,7 +558,7 @@ class LoginServicePanelTest {
             long generation = service.getInvalidationGeneration(playerUuid);
             service.invalidateSession(playerUuid, false);
 
-            LoginService.PanelLinkResult result = service.requestPanelLink(player, generation);
+            LoginService.PanelLinkResult result = requestLink(generation);
 
             assertThat(result.isSuccess()).isFalse();
             assertThat(result.getError()).contains("invalidated");
@@ -525,14 +570,14 @@ class LoginServicePanelTest {
         @DisplayName("an invalidation after the create succeeded but before the main-thread callback: the link is no longer current")
         void invalidationBeforeTheCallback() {
             long generation = service.getInvalidationGeneration(playerUuid);
-            LoginService.PanelLinkResult result = service.requestPanelLink(player, generation);
+            LoginService.PanelLinkResult result = requestLink(generation);
             assertThat(result.isSuccess()).isTrue();
 
             service.invalidateSession(playerUuid, false);
 
             assertThat(service.isPanelRequestCurrent(playerUuid, result.getLinkId(), generation)).isFalse();
             assertThat(service.hasPendingPanelRequest(playerUuid)).isFalse();
-            verify(UltiLoginTestHelper.getMockPlugin(), never()).i18n("panel_timeout_paused");
+            assertMessage("panel_timeout_paused", 0);
         }
 
         @Test
@@ -540,7 +585,7 @@ class LoginServicePanelTest {
         void quitWhileCreateInFlight() {
             port.duringCreate = () -> service.onPlayerQuit(player);
 
-            LoginService.PanelLinkResult result = service.requestPanelLink(player);
+            LoginService.PanelLinkResult result = requestLink();
 
             assertThat(result.isSuccess()).isFalse();
             assertThat(service.hasPendingPanelRequest(playerUuid)).isFalse();
@@ -559,7 +604,7 @@ class LoginServicePanelTest {
             CompletableFuture<PlayerLinkPort.CompletionResult> answer = service.onLinkCompleted(
                     new PlayerLinkPort.LinkCompletion("C1", link, LinkProof.LINKED_WEB_ACCOUNT, playerUuid,
                             "TestPlayer", false, null));
-            assertThat(answer).isCompletedWithValue(PlayerLinkPort.CompletionResult.NOT_REQUESTED);
+            assertThat(tickUntil(answer)).isEqualTo(PlayerLinkPort.CompletionResult.NOT_REQUESTED);
             assertThat(service.isLoggedIn(playerUuid)).isFalse();
         }
 
@@ -580,21 +625,21 @@ class LoginServicePanelTest {
 
             advance(100);
             service.checkTimeouts();
-            verify(player, never()).kickPlayer(anyString());
+            verify(player, never()).kick(any(Component.class));
 
             // Ending the second link alone (a refused completion) leaves the first one holding the countdown.
             setRegistered(false);
-            assertThat(service.onLinkCompleted(new PlayerLinkPort.LinkCompletion("C2", second,
-                    LinkProof.LINKED_WEB_ACCOUNT, playerUuid, "TestPlayer", false, null)))
-                    .isCompletedWithValue(PlayerLinkPort.CompletionResult.NOT_REQUESTED);
+            assertThat(tickUntil(service.onLinkCompleted(new PlayerLinkPort.LinkCompletion("C2", second,
+                    LinkProof.LINKED_WEB_ACCOUNT, playerUuid, "TestPlayer", false, null))))
+                    .isEqualTo(PlayerLinkPort.CompletionResult.NOT_REQUESTED);
             @SuppressWarnings("unchecked")
             Map<UUID, Long> paused = (Map<UUID, Long>) field("panelPausedAt");
             assertThat(paused).containsKey(playerUuid);
-            verify(UltiLoginTestHelper.getMockPlugin(), never()).i18n("panel_timeout_resumed");
+            assertMessage("panel_timeout_resumed", 0);
 
-            assertThat(service.onLinkCompleted(new PlayerLinkPort.LinkCompletion("C1", first,
-                    LinkProof.LINKED_WEB_ACCOUNT, playerUuid, "TestPlayer", false, null)))
-                    .isCompletedWithValue(PlayerLinkPort.CompletionResult.NOT_REQUESTED);
+            assertThat(tickUntil(service.onLinkCompleted(new PlayerLinkPort.LinkCompletion("C1", first,
+                    LinkProof.LINKED_WEB_ACCOUNT, playerUuid, "TestPlayer", false, null))))
+                    .isEqualTo(PlayerLinkPort.CompletionResult.NOT_REQUESTED);
             assertThat(paused).doesNotContainKey(playerUuid);
             assertMessage("panel_timeout_resumed", 1);
         }
@@ -607,7 +652,7 @@ class LoginServicePanelTest {
     class LocalExpiry {
 
         private void assertKicked(int times) {
-            verify(player, times(times)).kickPlayer(anyString());
+            verify(player, times(times)).kick(any(Component.class));
         }
 
         @Test
@@ -678,9 +723,8 @@ class LoginServicePanelTest {
             CountDownLatch created = new CountDownLatch(1);
             port.answer = () -> inFlight;
             port.duringCreate = created::countDown;
-            AtomicReference<LoginService.PanelLinkResult> result = new AtomicReference<>();
-            Thread worker = new Thread(() -> result.set(service.requestPanelLink(player)), "panel-test-worker");
-            worker.start();
+            CompletableFuture<LoginService.PanelLinkResult> worker =
+                    CompletableFuture.supplyAsync(() -> service.requestPanelLink(player));
             assertThat(created.await(10, TimeUnit.SECONDS)).as("the worker reached the create").isTrue();
 
             advance(44);
@@ -693,9 +737,7 @@ class LoginServicePanelTest {
 
             inFlight.complete(LinkCreation.created("LATE", LINK_URL + "LATE", Instant.ofEpochMilli(now[0] + 300_000L),
                     EnumSet.of(LinkProof.LINKED_WEB_ACCOUNT)));
-            worker.join(10_000L);
-            assertThat(worker.isAlive()).as("the worker returned").isFalse();
-            assertThat(result.get().isSuccess()).as("the late link is discarded").isFalse();
+            assertThat(tickUntil(worker).isSuccess()).as("the late link is discarded").isFalse();
             assertThat(service.hasPendingPanelRequest(playerUuid)).isFalse();
             assertMessage("panel_outcome_expired", 0);
         }
@@ -740,13 +782,13 @@ class LoginServicePanelTest {
         @DisplayName("/panel starts no repeating scheduler task")
         void noRepeatingTask() {
             service.onPlayerJoin(player);
+            var tasksBefore = realServer.getScheduler().getPendingTasks().size();
             openLink();
             advance(30);
             service.checkTimeouts();
 
-            verify(scheduler, never()).runTaskTimerAsynchronously(any(Plugin.class), any(Runnable.class), anyLong(),
-                    anyLong());
-            verify(scheduler, never()).runTaskTimer(any(Plugin.class), any(Runnable.class), anyLong(), anyLong());
+            assertThat(service.hasPendingPanelRequest(playerUuid)).isTrue();
+            assertThat(realServer.getScheduler().getPendingTasks()).hasSize(tasksBefore);
         }
 
         @Test
@@ -771,6 +813,7 @@ class LoginServicePanelTest {
         void pendingLinkIsNeverKicked() {
             UUID otherUuid = UUID.randomUUID();
             Player other = UltiLoginTestHelper.createMockPlayer("Other", otherUuid);
+            when(other.locale()).thenReturn(Locale.SIMPLIFIED_CHINESE);
             when(other.getLocation()).thenReturn(new Location(null, 0, 64, 0));
             doReturn(other).when(server).getPlayer(otherUuid);
             service.onPlayerJoin(other);
@@ -781,13 +824,13 @@ class LoginServicePanelTest {
             advance(15);
             service.checkTimeouts();
 
-            verify(other, times(1)).kickPlayer(anyString());
-            verify(player, never()).kickPlayer(anyString());
+            verify(other, times(1)).kick(any(Component.class));
+            verify(player, never()).kick(any(Component.class));
 
             advance(220);
             service.checkTimeouts();
 
-            verify(player, never()).kickPlayer(anyString());
+            verify(player, never()).kick(any(Component.class));
             assertMessage("panel_timeout_paused", 1);
         }
 
@@ -798,7 +841,7 @@ class LoginServicePanelTest {
 
             openLink();
 
-            verify(UltiLoginTestHelper.getMockPlugin(), never()).i18n("panel_timeout_paused");
+            assertMessage("panel_timeout_paused", 0);
         }
 
         @Test
@@ -844,8 +887,7 @@ class LoginServicePanelTest {
             assertThat(result.isSuccess()).isFalse();
             assertThat(service.isLoggedIn(playerUuid)).isFalse();
             assertThat(service.getRemainingAttempts(player)).as("not counted as a wrong password").isEqualTo(5);
-            verify(UltiLoginTestHelper.getMockPlugin()).i18n("login_no_game_password_backup");
-            assertThat(result.getMessage()).isEqualTo(CatalogueText.text("zh", "login_no_game_password_backup"));
+            assertThat(result.getMessage()).isEqualTo(text("login_no_game_password_backup"));
         }
 
         @Test
@@ -857,8 +899,7 @@ class LoginServicePanelTest {
 
             assertThat(result.isSuccess()).isFalse();
             assertThat(service.getRemainingAttempts(player)).as("not counted as a wrong password").isEqualTo(5);
-            verify(UltiLoginTestHelper.getMockPlugin()).i18n("login_no_game_password_backup");
-            assertThat(result.getMessage()).isEqualTo(CatalogueText.text("zh", "login_no_game_password_backup"));
+            assertThat(result.getMessage()).isEqualTo(text("login_no_game_password_backup"));
         }
 
         @Test
@@ -914,7 +955,8 @@ class LoginServicePanelTest {
 
             service.onPlayerJoin(player);
 
-            verify(player, never()).sendMessage(ChatColor.translateAlternateColorCodes('&', config.getLoginPromptGui()));
+            Component prompt = service.text(player, ConfigTextDefaults.LOGIN_PROMPT_GUI);
+            verify(player, never()).sendMessage(prompt);
             assertMessage("login_no_game_password_backup", 1);
         }
 
@@ -926,7 +968,8 @@ class LoginServicePanelTest {
 
             service.onPlayerJoin(player);
 
-            verify(player, never()).sendMessage(ChatColor.translateAlternateColorCodes('&', config.getLoginPrompt()));
+            Component prompt = service.text(player, ConfigTextDefaults.LOGIN_PROMPT);
+            verify(player, never()).sendMessage(prompt);
             assertMessage("login_no_game_password_backup", 1);
         }
 
@@ -938,7 +981,8 @@ class LoginServicePanelTest {
 
             service.onPlayerJoin(player);
 
-            verify(player).sendMessage(ChatColor.translateAlternateColorCodes('&', config.getLoginPrompt()));
+            Component prompt = service.text(player, ConfigTextDefaults.LOGIN_PROMPT);
+            verify(player).sendMessage(prompt);
             assertMessage("login_no_game_password_backup", 0);
         }
 
@@ -950,92 +994,26 @@ class LoginServicePanelTest {
 
             service.onPlayerJoin(player);
 
-            verify(player).sendMessage(ChatColor.translateAlternateColorCodes('&', config.getLoginPromptGui()));
+            Component prompt = service.text(player, ConfigTextDefaults.LOGIN_PROMPT_GUI);
+            verify(player).sendMessage(prompt);
             assertMessage("login_no_game_password_backup", 0);
         }
     }
 
     // ==================== catalogue parity ====================
 
-    private static final List<String> PANEL_KEYS = Arrays.asList(
-            "panel_outcome_expired",
-            "panel_timeout_paused",
-            "panel_timeout_resumed",
-            "panel_link_error",
-            "panel_create_rate_limited",
-            "panel_create_not_permitted",
-            "panel_link_declined",
-            "panel_link_cancelled",
-            "panel_signed_in",
-            "panel_web_signin_complete",
-            "panel_account_create_failed",
-            "panel_late_completion",
-            "log_panel_link_handler_unavailable",
-            "log_panel_completion_failed",
-            "log_web_account_create_failed",
-            "panel_backup_password_hint",
-            "panel_not_registered_in_game",
-            "login_no_game_password_backup",
-            "command_setpassword_description",
-            "help_setpassword_backup",
-            "setpassword_success",
-            "setpassword_already_set",
-            "setpassword_failed");
-
-    private static final List<String> REMOVED_KEYS = Arrays.asList(
-            "panel_outcome_refused",
-            "panel_credential_refused",
-            "log_panel_credential_refused",
-            "log_auth_poll_error",
-            "panel_auth_success_owner",
-            "panel_auth_success_player",
-            "panel_web_registration_hint",
-            "login_no_game_password",
-            "help_setpassword",
-            "panel_outcome_refused_identity_bound_elsewhere",
-            "panel_outcome_refused_game_login_required",
-            "panel_outcome_refused_link_not_permitted",
-            "panel_outcome_refused_too_many_attempts",
-            "panel_outcome_cancelled");
-
-    private static final Pattern PLACEHOLDER = Pattern.compile("\\{[A-Za-z_]+}");
-
-    private static TreeSet<String> placeholders(String text) {
-        TreeSet<String> tokens = new TreeSet<>();
-        Matcher m = PLACEHOLDER.matcher(text);
-        while (m.find()) {
-            tokens.add(m.group());
-        }
-        return tokens;
-    }
-
-    @Test
-    @DisplayName("every /panel key exists in en and zh with the same placeholders, and the retired keys are gone from both")
-    void panelKeysExistInBothLanguages() {
-        Map<String, String> en = CatalogueText.entries("en");
-        Map<String, String> zh = CatalogueText.entries("zh");
-        for (String key : PANEL_KEYS) {
-            assertThat(en).as("lang/en.json").containsKey(key);
-            assertThat(zh).as("lang/zh.json").containsKey(key);
-            assertThat(placeholders(zh.get(key))).as("placeholders of %s", key).isEqualTo(placeholders(en.get(key)));
-        }
-        for (String key : REMOVED_KEYS) {
-            assertThat(en).as("lang/en.json").doesNotContainKey(key);
-            assertThat(zh).as("lang/zh.json").doesNotContainKey(key);
-        }
-    }
-
     @Test
     @DisplayName("D-12: the three backup-password texts name UltiCloud and ask for a password other than the UltiKits one, in both languages")
     void backupPasswordTextsNameUltiCloudAndTheDifferentPassword() {
-        Map<String, String> en = CatalogueText.entries("en");
-        Map<String, String> zh = CatalogueText.entries("zh");
-        for (String key : Arrays.asList("panel_backup_password_hint", "login_no_game_password_backup",
-                "help_setpassword_backup")) {
-            assertThat(en.get(key)).as("en %s", key).contains("UltiCloud", "backup", "UltiKits");
-            assertThat(en.get(key)).as("en %s asks for a different password", key)
+        var plain = PlainTextComponentSerializer.plainText();
+        for (String key : List.of("login.panel.backup_password_hint", "login.auth.login_no_game_password_backup",
+                "login.help.setpassword_backup")) {
+            String english = plain.serialize(messages.render(messages.key(key), Locale.US));
+            String chinese = plain.serialize(messages.render(messages.key(key), Locale.SIMPLIFIED_CHINESE));
+            assertThat(english).as("en %s", key).contains("UltiCloud", "backup", "UltiKits");
+            assertThat(english).as("en %s asks for a different password", key)
                     .containsAnyOf("different from your UltiKits", "not your UltiKits");
-            assertThat(zh.get(key)).as("zh %s", key).contains("UltiCloud", "备用", "不要", "UltiKits");
+            assertThat(chinese).as("zh %s", key).contains("UltiCloud", "备用", "不要", "UltiKits");
         }
     }
 
@@ -1069,15 +1047,15 @@ class LoginServicePanelTest {
         }
 
         @Test
-        @DisplayName("the scan reads the module's classes and sees the framework utilities they do use")
-        void scanSeesFrameworkUtilityReferences() throws Exception {
+        @DisplayName("the scan reads the module's classes and sees a public framework API they use")
+        void scanSeesFrameworkApiReferences() throws Exception {
             List<Path> classes = moduleClasses();
             assertThat(classes).as("compiled module classes").hasSizeGreaterThan(10);
             boolean seen = false;
             for (Path classFile : classes) {
-                seen |= constantPool(classFile).contains("com/ultikits/ultitools/utils/XVersionUtils");
+                seen |= constantPool(classFile).contains("com/ultikits/ultitools/scheduling/Scheduler");
             }
-            assertThat(seen).as("a framework utility the module is known to use").isTrue();
+            assertThat(seen).as("a public framework API the module is known to use").isTrue();
         }
 
         @Test

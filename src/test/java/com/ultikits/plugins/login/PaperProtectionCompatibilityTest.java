@@ -2,7 +2,6 @@ package com.ultikits.plugins.login;
 
 import com.destroystokyo.paper.event.player.PlayerRecipeBookClickEvent;
 import com.ultikits.plugins.login.config.LoginConfig;
-import com.ultikits.plugins.login.i18n.CatalogueText;
 import com.ultikits.plugins.login.listener.LoginProtectionListener;
 import com.ultikits.plugins.login.listener.LoginProtectionPaperListener;
 import com.ultikits.plugins.login.logging.PasswordLogFilterInstaller;
@@ -11,7 +10,12 @@ import com.ultikits.plugins.compat.login.EquipmentSwapProtectionListener;
 import com.ultikits.plugins.compat.login.MountProtectionListener;
 import com.ultikits.plugins.compat.login.OpenSignProtectionListener;
 import com.ultikits.plugins.compat.login.PickItemProtectionListener;
+import com.ultikits.plugins.login.util.LoginText;
+import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.UltiToolsModule;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.time.TestTime;
+import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.context.SimpleContainer;
 import com.ultikits.ultitools.interfaces.impl.logger.PluginLogger;
 import io.papermc.paper.event.player.PlayerOpenSignEvent;
@@ -27,6 +31,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityMountEvent;
+import org.bukkit.event.entity.EntityEvent;
 import org.bukkit.event.player.PlayerEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -42,6 +47,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.scheduler.paper.FoliaEntityScheduler;
 
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -56,7 +63,12 @@ import java.util.stream.IntStream;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+@UltiToolsTest(UltiLogin.class)
 class PaperProtectionCompatibilityTest {
+    @Autowired private Messages messages;
+    @Autowired private LoginService liveService;
+    private ServerMock server;
+    private final Map<HandlerList, RegisteredListener[]> liveHandlers = new LinkedHashMap<>();
     private static final String SWAP_EVENT =
             "io.papermc.paper.event.player.PlayerSwapWithEquipmentSlotEvent";
     private static final String CORE_LISTENER = LoginProtectionListener.class.getName();
@@ -74,33 +86,48 @@ class PaperProtectionCompatibilityTest {
     private Plugin owner;
 
     @BeforeEach
-    void setUp() throws Exception {
-        UltiLoginTestHelper.bootstrapLiveServer();
+    void setUp(ServerMock server) throws Exception {
+        this.server = server;
         module = mock(UltiLogin.class);
         service = mock(LoginService.class);
-        when(service.getConfig()).thenReturn(mock(LoginConfig.class));
+        when(service.getConfig()).thenReturn(new LoginConfig());
+        when(service.scheduler()).thenReturn(liveService.scheduler());
         logger = mock(PluginLogger.class);
         owner = Bukkit.getPluginManager().getPlugin("UltiTools");
         assertThat(owner).isNotNull();
         when(module.getLogger()).thenReturn(logger);
-        when(module.i18n(anyString())).thenAnswer(CatalogueText.answer("en"));
-        SimpleContainer context = mock(SimpleContainer.class);
+        var field = UltiLogin.class.getDeclaredField("messages");
+        field.setAccessible(true);
+        field.set(module, messages);
+        liveHandlers.clear();
+        for (HandlerList handlers : HandlerList.getHandlerLists()) {
+            RegisteredListener[] listeners = Arrays.stream(handlers.getRegisteredListeners())
+                    .filter(registered -> registered.getPlugin() == owner).toArray(RegisteredListener[]::new);
+            if (listeners.length != 0) {
+                liveHandlers.put(handlers, listeners);
+            }
+            for (RegisteredListener registered : listeners) {
+                if (registered.getListener().getClass().getName().startsWith("com.ultikits.plugins.")) {
+                    handlers.unregister(registered);
+                }
+            }
+        }
+        SimpleContainer context = new SimpleContainer();
         when(module.getContext()).thenReturn(context);
-        when(context.getBean(LoginService.class)).thenReturn(service);
-        player = mock(Player.class);
-        when(player.getUniqueId()).thenReturn(UUID.randomUUID());
-        when(player.isOnline()).thenReturn(true);
+        context.registerType(LoginService.class, service);
+        player = connection(UUID.randomUUID());
         // Normal mount probes use a connection that was online before this listener was enabled.
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class, CALLS_REAL_METHODS)) {
             bukkit.when(Bukkit::getOnlinePlayers).thenReturn(java.util.Collections.singletonList(player));
             core = spy(new LoginProtectionListener(module, service));
         }
-        when(context.getBean(LoginProtectionListener.class)).thenReturn(core);
+        context.registerType(LoginProtectionListener.class, core);
         doCallRealMethod().when(module).registerVersionedProtections();
         doCallRealMethod().when(module).unregisterVersionedProtections();
         doCallRealMethod().when(module).registerEquipmentSwapProtection();
         doCallRealMethod().when(module).unregisterEquipmentSwapProtection();
         when(module.eventClass(anyString())).thenCallRealMethod();
+        doReturn(LegacyMountFixture.class).when(module).eventClass(UltiLogin.LEGACY_MOUNT_EVENT);
         when(module.equipmentSwapEventAvailable()).thenCallRealMethod();
         when(module.createMountListener()).thenCallRealMethod();
         when(module.createLegacyMountListener()).thenCallRealMethod();
@@ -110,9 +137,9 @@ class PaperProtectionCompatibilityTest {
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        PasswordLogFilterInstaller.uninstall();
-        UltiLoginTestHelper.tearDownLiveServer();
+    void tearDown() {
+        HandlerList.unregisterAll(owner);
+        liveHandlers.forEach((handlers, listeners) -> Arrays.stream(listeners).forEach(handlers::register));
     }
 
     @Test
@@ -135,7 +162,7 @@ class PaperProtectionCompatibilityTest {
             assertThatCode(coreType::getDeclaredMethods)
                     .as("missing modern mount must not disable the core protection listener")
                     .doesNotThrowAnyException();
-            assertThat(handlerEvents(coreType)).hasSize(22);
+            assertThat(handlerEvents(coreType)).hasSize(23);
         }
     }
 
@@ -178,7 +205,7 @@ class PaperProtectionCompatibilityTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void probesUseProvidedLoaderAndContainBothMissingClassAndLinkageError(boolean linkage) {
-        for (String name : Arrays.asList(UltiLogin.MODERN_MOUNT_EVENT, UltiLogin.LEGACY_MOUNT_EVENT,
+        for (String name : Arrays.asList(UltiLogin.MODERN_MOUNT_EVENT, LegacyMountFixture.class.getName(),
                 UltiLogin.PICK_ITEM_EVENT, UltiLogin.OPEN_SIGN_EVENT, SWAP_EVENT)) {
             assertThat(UltiLogin.eventClass(name, UltiLogin.class.getClassLoader())).isNotNull();
             ClassLoader missing = new ClassLoader(UltiLogin.class.getClassLoader()) {
@@ -237,7 +264,7 @@ class PaperProtectionCompatibilityTest {
         boolean sign = (bits & 8) != 0;
         boolean equipment = (bits & 16) != 0;
         doReturn(modern ? EntityMountEvent.class : null).when(module).eventClass(UltiLogin.MODERN_MOUNT_EVENT);
-        doReturn(legacy ? org.spigotmc.event.entity.EntityMountEvent.class : null)
+        doReturn(legacy ? LegacyMountFixture.class : null)
                 .when(module).eventClass(UltiLogin.LEGACY_MOUNT_EVENT);
         doReturn(pick ? PlayerPickItemEvent.class : null).when(module).eventClass(UltiLogin.PICK_ITEM_EVENT);
         doReturn(sign ? PlayerOpenSignEvent.class : null).when(module).eventClass(UltiLogin.OPEN_SIGN_EVENT);
@@ -262,7 +289,7 @@ class PaperProtectionCompatibilityTest {
 
         Map<Class<? extends Event>, Listener> selected = new LinkedHashMap<>();
         assertThat(EntityMountEvent.getHandlerList().getRegisteredListeners()).hasSize(modern ? 1 : 0);
-        assertThat(org.spigotmc.event.entity.EntityMountEvent.getHandlerList().getRegisteredListeners())
+        assertThat(LegacyMountFixture.getHandlerList().getRegisteredListeners())
                 .hasSize(!modern && legacy ? 1 : 0);
         if (modern || legacy) {
             Event event = mountEvent(modern, player);
@@ -318,7 +345,7 @@ class PaperProtectionCompatibilityTest {
     }
 
     @Test
-    void legacyRegisterEventExecutorUsesTheActualTypeOwnerPriorityAndCore() throws Exception {
+    void legacyRegisterEventExecutorUsesTheDiscoveredTypeOwnerPriorityAndCore() throws Exception {
         PluginManager manager = mock(PluginManager.class);
         when(manager.getPlugin("UltiTools")).thenReturn(owner);
         when(module.eventClass(UltiLogin.MODERN_MOUNT_EVENT)).thenReturn(null);
@@ -328,7 +355,7 @@ class PaperProtectionCompatibilityTest {
         }
         ArgumentCaptor<EventExecutor> executor = ArgumentCaptor.forClass(EventExecutor.class);
         ArgumentCaptor<Listener> marker = ArgumentCaptor.forClass(Listener.class);
-        verify(manager).registerEvent(eq(org.spigotmc.event.entity.EntityMountEvent.class), marker.capture(),
+        verify(manager).registerEvent(eq(LegacyMountFixture.class), marker.capture(),
                 eq(EventPriority.LOWEST), executor.capture(), same(owner), eq(false));
         assertThat(marker.getValue().getClass().getAnnotations()).isEmpty();
         assertThat(handlerEvents(marker.getValue().getClass())).isEmpty();
@@ -424,21 +451,18 @@ class PaperProtectionCompatibilityTest {
         when(player.isInsideVehicle()).thenReturn(true);
         // CraftPlayer.isOnline() can still be true on the OLD object when the new one owns its UUID.
         assertThat(player.isOnline()).isTrue();
-        org.bukkit.scheduler.BukkitScheduler scheduler = mock(org.bukkit.scheduler.BukkitScheduler.class);
-        ArgumentCaptor<Runnable> tasks = ArgumentCaptor.forClass(Runnable.class);
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class, CALLS_REAL_METHODS)) {
-            bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
             bukkit.when(() -> Bukkit.getPlayer(player.getUniqueId())).thenReturn(reconnecting);
             core.onPlayerJoin(new PlayerJoinEvent(player, "old join"));
             core.onPlayerQuit(new PlayerQuitEvent(player, "old quit"));
             core.onPlayerJoin(new PlayerJoinEvent(reconnecting, "new join"));
-            verify(scheduler, times(2)).runTaskLater(same(owner), tasks.capture(), eq(1L));
-            tasks.getAllValues().get(0).run();
             verify(player, never()).leaveVehicle();
+            verify(reconnecting, never()).leaveVehicle();
             Event restored = mountEvent(modern, reconnecting);
             Bukkit.getPluginManager().callEvent(restored);
-            assertThat(((Cancellable) restored).isCancelled()).as("old task cannot close the new window").isFalse();
-            tasks.getAllValues().get(1).run();
+            assertThat(((Cancellable) restored).isCancelled()).as("the new connection still has its join window").isFalse();
+            new TestTime(server).advanceTicks(1);
+            verify(player, never()).leaveVehicle();
             verify(reconnecting).leaveVehicle();
             // A late quit for the old connection cannot remove the new connection's protection.
             core.onPlayerQuit(new PlayerQuitEvent(player, "late old quit"));
@@ -476,18 +500,24 @@ class PaperProtectionCompatibilityTest {
     }
 
     private Player reconnectingPlayer() {
-        Player reconnecting = mock(Player.class);
-        UUID uuid = player.getUniqueId();
-        when(reconnecting.getUniqueId()).thenReturn(uuid);
-        when(reconnecting.isOnline()).thenReturn(true);
+        Player reconnecting = connection(player.getUniqueId());
         when(reconnecting.isInsideVehicle()).thenReturn(true);
         return reconnecting;
+    }
+
+    private Player connection(UUID uuid) {
+        Player connection = mock(Player.class);
+        when(connection.getUniqueId()).thenReturn(uuid);
+        when(connection.isOnline()).thenReturn(true);
+        when(connection.isValid()).thenReturn(true);
+        when(connection.getScheduler()).thenReturn(new FoliaEntityScheduler(server.getScheduler(), connection));
+        return connection;
     }
 
     private void tickWithOnlineConnection(Player current) {
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class, CALLS_REAL_METHODS)) {
             bukkit.when(() -> Bukkit.getPlayer(player.getUniqueId())).thenReturn(current);
-            org.mockbukkit.mockbukkit.MockBukkit.getMock().getScheduler().performOneTick();
+            new TestTime(server).advanceTicks(1);
         }
     }
 
@@ -545,10 +575,10 @@ class PaperProtectionCompatibilityTest {
     }
 
     private void assertWarnings(boolean mount, boolean pick, boolean sign, boolean equipment, int enables) {
-        verify(logger, times(mount ? 0 : enables)).warn(CatalogueText.text("en", "log_mount_hook_unavailable"));
-        verify(logger, times(pick ? 0 : enables)).warn(CatalogueText.text("en", "log_pick_item_hook_unavailable"));
-        verify(logger, times(sign ? 0 : enables)).warn(CatalogueText.text("en", "log_open_sign_hook_unavailable"));
-        verify(logger, times(equipment ? 0 : enables)).warn(CatalogueText.text("en", "log_equipment_swap_hook_unavailable"));
+        verify(logger, times(mount ? 0 : enables)).warn(LoginText.serverPlain(messages, "login.log.mount_hook_unavailable"));
+        verify(logger, times(pick ? 0 : enables)).warn(LoginText.serverPlain(messages, "login.log.pick_item_hook_unavailable"));
+        verify(logger, times(sign ? 0 : enables)).warn(LoginText.serverPlain(messages, "login.log.open_sign_hook_unavailable"));
+        verify(logger, times(equipment ? 0 : enables)).warn(LoginText.serverPlain(messages, "login.log.equipment_swap_hook_unavailable"));
         verify(logger, times(enables * ((mount ? 0 : 1) + (pick ? 0 : 1) + (sign ? 0 : 1) + (equipment ? 0 : 1))))
                 .warn(anyString());
     }
@@ -570,7 +600,7 @@ class PaperProtectionCompatibilityTest {
     private static Event mountEvent(boolean modern, Entity passenger) {
         Entity vehicle = mock(Entity.class);
         return modern ? new EntityMountEvent(passenger, vehicle)
-                : new org.spigotmc.event.entity.EntityMountEvent(passenger, vehicle);
+                : new LegacyMountFixture(passenger);
     }
 
     private static Event paperEvent(Class<? extends Event> type, Player player) throws Exception {
@@ -589,6 +619,20 @@ class PaperProtectionCompatibilityTest {
         Arrays.stream(listener.getDeclaredMethods()).filter(m -> m.isAnnotationPresent(EventHandler.class))
                 .forEach(m -> events.add(m.getParameterTypes()[0].getName()));
         return events;
+    }
+
+    public static final class LegacyMountFixture extends EntityEvent implements Cancellable {
+        private static final HandlerList HANDLERS = new HandlerList();
+        private boolean cancelled;
+
+        LegacyMountFixture(Entity passenger) {
+            super(passenger);
+        }
+
+        public static HandlerList getHandlerList() { return HANDLERS; }
+        @Override public HandlerList getHandlers() { return HANDLERS; }
+        @Override public boolean isCancelled() { return cancelled; }
+        @Override public void setCancelled(boolean value) { cancelled = value; }
     }
 
     private static class MissingEventLoader extends URLClassLoader {

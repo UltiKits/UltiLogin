@@ -1,0 +1,138 @@
+package com.ultikits.plugins.login.gui;
+
+import com.ultikits.plugins.login.service.LoginService;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.inventory.InventoryView;
+import org.bukkit.inventory.ItemStack;
+
+public abstract class CredentialGuiPage {
+    protected static final Material[] DIGIT_MATERIALS = {
+            Material.WHITE_WOOL, Material.ORANGE_WOOL, Material.MAGENTA_WOOL,
+            Material.LIGHT_BLUE_WOOL, Material.YELLOW_WOOL, Material.LIME_WOOL,
+            Material.PINK_WOOL, Material.CYAN_WOOL, Material.PURPLE_WOOL
+    };
+    protected final Player player;
+    protected final LoginService loginService;
+    private Component title;
+    private Window active;
+
+    protected CredentialGuiPage(Player player, LoginService loginService, Component title) {
+        this.player = player;
+        this.loginService = loginService;
+        setTitle(title);
+    }
+
+    public final void open() {
+        Window previous = active;
+        Window next = new Window(this, title);
+        active = next;
+        render();
+        player.openInventory(next.inventory);
+        if (isViewing(next)) {
+            loginService.markCredentialGuiOpen(player.getUniqueId());
+        } else if (active == next) {
+            active = isViewing(previous) ? previous : null;
+            if (active == null) {
+                loginService.markCredentialGuiClosed(player.getUniqueId());
+            }
+        }
+    }
+
+    public final Inventory getInventory() {
+        return active == null ? null : active.inventory;
+    }
+
+    protected final void setTitle(Component title) {
+        this.title = title;
+    }
+
+    protected final void setItem(int slot, ItemStack item) {
+        if (active != null) {
+            active.inventory.setItem(slot, item);
+        }
+    }
+
+    protected final void setButton(int slot, ItemStack item, Runnable action) {
+        setItem(slot, item);
+        active.actions[slot] = action;
+    }
+
+    protected final void fill(ItemStack item) {
+        for (int slot = 0; slot < active.inventory.getSize(); slot++) {
+            setItem(slot, item);
+        }
+    }
+
+    protected abstract void render();
+
+    public abstract void onClose(InventoryCloseEvent event);
+
+    protected final Runnable whileViewing(Runnable action) {
+        Window window = active;
+        return () -> {
+            if (active == window && player.isOnline() && isViewing(window)) {
+                action.run();
+            }
+        };
+    }
+
+    private boolean isViewing(Window window) {
+        InventoryView view = player.getOpenInventory();
+        return window != null && view != null && window.inventory.equals(view.getTopInventory());
+    }
+
+    public static boolean owns(Player player, Inventory inventory) {
+        return windowFor(player, inventory) != null;
+    }
+
+    static void click(Player player, Inventory inventory, int slot) {
+        Window window = windowFor(player, inventory);
+        if (window != null && window.page.isViewing(window) && slot >= 0 && slot < window.actions.length) {
+            Runnable action = window.actions[slot];
+            if (action != null) {
+                action.run();
+            }
+        }
+    }
+
+    static void close(Player player, Inventory inventory, InventoryCloseEvent event) {
+        Window window = windowFor(player, inventory);
+        if (window != null) {
+            window.page.active = null;
+            window.page.onClose(event);
+        }
+    }
+
+    private static Window windowFor(Player player, Inventory inventory) {
+        InventoryHolder holder = inventory == null ? null : inventory.getHolder();
+        if (holder instanceof Window) {
+            Window window = (Window) holder;
+            if (window.page.player == player && window.page.active == window && window.inventory.equals(inventory)) {
+                return window;
+            }
+        }
+        return null;
+    }
+
+    private static final class Window implements InventoryHolder {
+        private final CredentialGuiPage page;
+        private final Inventory inventory;
+        private final Runnable[] actions = new Runnable[54];
+
+        private Window(CredentialGuiPage page, Component title) {
+            this.page = page;
+            inventory = Bukkit.createInventory(this, actions.length, title);
+        }
+
+        @Override
+        public Inventory getInventory() {
+            return inventory;
+        }
+    }
+}

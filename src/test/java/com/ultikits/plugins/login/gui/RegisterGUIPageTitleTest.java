@@ -3,21 +3,15 @@ package com.ultikits.plugins.login.gui;
 import com.ultikits.plugins.login.UltiLoginTestHelper;
 import com.ultikits.plugins.login.config.LoginConfig;
 import com.ultikits.plugins.login.service.LoginService;
-import com.ultikits.ultitools.entities.Colors;
-import com.ultikits.ultitools.utils.XVersionUtils;
-
-import mc.obliviate.inventory.InventoryAPI;
 
 import org.bukkit.Bukkit;
-import org.bukkit.Material;
 import org.bukkit.entity.Player;
-import org.bukkit.event.HandlerList;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryView;
-import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -25,7 +19,6 @@ import org.junit.jupiter.api.Test;
 import org.mockbukkit.mockbukkit.MockBukkit;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
-import org.mockito.MockedStatic;
 
 import java.util.UUID;
 
@@ -34,7 +27,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -44,8 +36,7 @@ import static org.mockito.Mockito.when;
  * <p>
  * {@code Gui#setTitle} only stores the new title (measured: its body is one {@code putfield}); the
  * window a player already has open keeps the title it was created with. The page therefore re-opens
- * itself with the new title. These tests drive the real GUI library ({@link InventoryAPI#init()} over
- * a MockBukkit server) by clicking the keypad, and read the title of the view the player actually has
+ * itself with the new title. These tests drive the native inventory listener over MockBukkit by clicking the keypad, and read the title of the view the player actually has
  * open, so a title stored but never shown cannot pass.
  */
 @DisplayName("RegisterGUIPage title follows the stage (UltiKits/UltiLogin#25)")
@@ -56,26 +47,16 @@ class RegisterGUIPageTitleTest {
     private static final int[] DIGITS_1235 = {10, 11, 12, 20};
 
     private ServerMock server;
-    private InventoryAPI inventoryApi;
     private LoginService loginService;
     private LoginConfig config;
     private PlayerMock player;
-    private MockedStatic<XVersionUtils> xVersion;
 
     @BeforeEach
     void setUp() throws Exception {
         UltiLoginTestHelper.setUp();
         UltiLoginTestHelper.bootstrapLiveServer();
         server = MockBukkit.getMock();
-        // The keypad paints glass panes and wool through the framework's XVersionUtils, whose XSeries
-        // dependency is provided by the server at runtime and absent from this test classpath.
-        xVersion = mockStatic(XVersionUtils.class);
-        xVersion.when(() -> XVersionUtils.getColoredPlaneGlass(any(Colors.class)))
-                .thenAnswer(inv -> new ItemStack(Material.BLACK_STAINED_GLASS_PANE));
-        xVersion.when(() -> XVersionUtils.getColoredWool(any(Colors.class)))
-                .thenAnswer(inv -> new ItemStack(Material.WHITE_WOOL));
-        inventoryApi = new InventoryAPI(MockBukkit.createMockPlugin("ObliviateHost"));
-        inventoryApi.init();
+        Bukkit.getPluginManager().registerEvents(new CredentialGuiListener(), MockBukkit.createMockPlugin());
 
         loginService = mock(LoginService.class);
         config = UltiLoginTestHelper.createDefaultConfig();
@@ -101,8 +82,6 @@ class RegisterGUIPageTitleTest {
 
     @AfterEach
     void tearDown() throws Exception {
-        HandlerList.unregisterAll(inventoryApi.getListener());
-        xVersion.close();
         UltiLoginTestHelper.tearDown();
         UltiLoginTestHelper.tearDownLiveServer();
     }
@@ -121,6 +100,16 @@ class RegisterGUIPageTitleTest {
         }
         // The page moves on five ticks after the last digit; let every scheduled step run.
         server.getScheduler().performTicks(10);
+    }
+
+    private void typeRepeatedDigit() {
+        for (int digit = 0; digit < 4; digit++) {
+            InventoryView view = player.getOpenInventory();
+            Bukkit.getPluginManager().callEvent(new InventoryClickEvent(view, InventoryType.SlotType.CONTAINER,
+                    DIGITS_1234[0], ClickType.LEFT, InventoryAction.PICKUP_ALL));
+            server.getScheduler().performTicks(2);
+        }
+        server.getScheduler().performTicks(5);
     }
 
     private String openTitle() {
@@ -159,6 +148,22 @@ class RegisterGUIPageTitleTest {
         type(DIGITS_1234);
 
         verify(loginService).register(player, "1234");
+    }
+
+    @Test
+    void recordsRepeatedDigitsDuringBothRegistrationStages() {
+        when(loginService.register(any(Player.class), anyString())).thenReturn(true);
+        openPage();
+        Inventory candidate = player.getOpenInventory().getTopInventory();
+
+        typeRepeatedDigit();
+
+        assertThat(openTitle()).isEqualTo("§6Confirm Password");
+        assertThat(player.getOpenInventory().getTopInventory()).isNotSameAs(candidate);
+
+        typeRepeatedDigit();
+
+        verify(loginService).register(player, "1111");
     }
 
     @Test

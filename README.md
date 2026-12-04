@@ -1,6 +1,6 @@
 # UltiLogin
 
-[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-6.3.1%2B-blue)](https://github.com/UltiKits/UltiTools-Reborn)
+[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-7.1.0%2B-blue)](https://github.com/UltiKits/UltiTools-Reborn)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 UltiLogin 是 UltiTools 插件系统的登录验证模块，为 Minecraft 服务器提供安全的玩家认证系统。
@@ -55,8 +55,8 @@ UltiLogin 是 UltiTools 插件系统的登录验证模块，为 Minecraft 服务
 
 ## Web panel sign-in (`/panel`) / 网页面板登录
 
-`/panel` gives the player a clickable UltiCloud link for their own game name on this server. It needs UltiTools-API
-6.3.1 or later, `ulticloud.enabled: true` in `login.yml` and the server signed in to UltiCloud (`ulticloud login` in
+`/panel` gives the player a clickable UltiCloud link for their own game name on this server. It needs
+`ulticloud.enabled: true` in `login.yml` and the server signed in to UltiCloud (`ulticloud login` in
 the console). The link is created through UltiTools-API's player-link API and lives for as long as UltiCloud says;
 while it is open the login countdown stays paused, for at most ten minutes. Opening the link never logs anyone in by
 itself: the web page asks for a proof first, and the player is logged in in game only after the page completes. Nothing
@@ -114,11 +114,7 @@ message on joining and whenever it is prompted again, so the player can type `/p
 logged in automatically when they rejoin from the same IP within `session-timeout`; otherwise an administrator runs
 `/logadmin reset <player> <password>` and tells them the password.
 
-**Updating.** UltiLogin 2.0.0's `/panel` does not work on UltiTools-API 6.3.1, which replaced the request path that
-version used. Update to UltiLogin 2.1.0; until then players can still log in with `/login`. UltiLogin 2.1.0 does not load on
-older UltiTools-API versions.
-
-`/panel` 为玩家提供一个可点击的 UltiCloud 链接，对应其在本服务器上的游戏名。需要 UltiTools-API 6.3.1 或更高版本，在
+`/panel` 为玩家提供一个可点击的 UltiCloud 链接，对应其在本服务器上的游戏名。需要在
 `login.yml` 中设置 `ulticloud.enabled: true`，并且服务器已登录 UltiCloud（在控制台执行 `ulticloud login`）。链接通过 UltiTools-API
 的玩家链接接口创建，有效期由 UltiCloud 决定；链接打开期间登录倒计时保持暂停，最长十分钟。仅打开链接不会让任何人登录：网页会先要求一项
 证明，只有网页完成后玩家才会在游戏内登录。不再轮询：UltiCloud 报告结果，游戏在几秒内处理。
@@ -150,8 +146,6 @@ UltiCloud 连不上时用的备用密码：玩家登录后用 `/setpassword` 设
 **面板不可用时**，若这样的玩家还没有备用密码：在 `session-enabled: true` 下，于 `session-timeout` 内从同一 IP 重进会自动登录；
 否则由管理员执行 `/logadmin reset <玩家> <密码>` 并把密码告诉玩家。
 
-**升级。** UltiLogin 2.0.0 的 `/panel` 在 UltiTools-API 6.3.1 上不能使用，因为后者替换了该版本所用的请求路径。请更新到 UltiLogin 2.1.0；在此之前玩家仍可用 `/login` 登录。
-UltiLogin 2.1.0 不会在更旧的 UltiTools-API 版本上加载。
 
 ### Known limitations / 已知限制
 
@@ -444,21 +438,26 @@ UltiLogin 启用期间会在服务器日志（Log4j 根日志器）上挂一个�
 
 ## 依赖
 
-- **UltiTools-API** 6.3.1 or later / 6.3.1 或更高版本 (required / 必需).
-  This module declares `api-version: 631`, so UltiTools-API 6.3.0 and older refuse to load it with a warning that
-  the UltiTools version is outdated. 本模块声明 `api-version: 631`，UltiTools-API 6.3.0 及更早版本会拒绝加载它，并警告
-  UltiTools 版本过旧。
-  Before that warning, UltiTools-API 6.3.0 also logs a class-load warning with a stack trace for `FrameworkPlayerLinkPort` (it uses an API added in 6.3.1); these lines are expected, the module is not loaded, and updating UltiTools-API to 6.3.1 removes them.
-  在该警告之前，UltiTools-API 6.3.0 还会为 `FrameworkPlayerLinkPort` 输出带堆栈的类加载警告（它使用了 6.3.1 新增的 API）；这些日志属于预期情况，模块不会加载，升级 UltiTools-API 至 6.3.1 后便不再出现。
+- **UltiTools-API 7.1.0 or later / 7.1.0 或更高版本** (required / 必需).
 - Install: put `UltiLogin-<version>.jar` into `plugins/UltiTools/plugins/` and restart the server (`/ul reload` only
   reloads configuration; it does not load a new module jar). 安装：将 JAR 放入 `plugins/UltiTools/plugins/` 并重启服务器
   （`/ul reload` 只重载配置，不会加载新的模块 JAR）。
+
+## 升级到 3.x / Upgrading to 3.x
+
+- 旧密码含字面双引号时，用原命令文本可能无法登录。请由管理员在游戏内执行 `/logadmin reset <player>` 并私下转交新密码。
+  Passwords containing literal double quotes may no longer work with the same command text. Have an administrator
+  run `/logadmin reset <player>` in game and share the generated password privately.
+- `lang/` 下的自定义翻译不会自动迁移。按[迁移对照表](docs/migration-6x-to-7x.md)将它们改成 MiniMessage，
+  写入 `plugins/UltiTools/pluginConfig/UltiLogin/messages/<locale>.yml`。
+  For custom `lang/` translations, use the [migration table](docs/migration-6x-to-7x.md) to copy them as MiniMessage
+  into `plugins/UltiTools/pluginConfig/UltiLogin/messages/<locale>.yml`.
 
 ## 版本历史
 
 ### 未发布 / Unreleased
 
-- 需要 UltiTools-API 6.3.1 或更高版本（`api-version: 631`）
+- 需要 UltiTools-API 7.1.0 或更高版本（`api-version: 710`）
 - `/panel` 改用 UltiTools-API 的玩家链接接口：不再轮询，结果以事件送达；三种证明、完成结果、重复投递去重、迟到的完成、按原因区分的结束提示
 - 网页创建的账号：提示设置“备用游戏密码”（UltiCloud 连不上时使用，不要与 UltiKits 密码相同）
 - 建链接前先检查同一 IP 注册数上限

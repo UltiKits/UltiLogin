@@ -4,11 +4,9 @@ import com.ultikits.plugins.login.service.EmailVerificationService;
 import com.ultikits.plugins.login.service.EmailVerificationService.BindResult;
 import com.ultikits.plugins.login.service.EmailVerificationService.VerifyResult;
 import com.ultikits.plugins.login.service.LoginService;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.abstracts.command.BaseCommandExecutor;
 import com.ultikits.ultitools.annotations.command.*;
 
-import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -23,16 +21,14 @@ import org.bukkit.entity.Player;
 @CmdExecutor(
     alias = {"regs"},
     permission = "ultilogin.email",
-    description = "command_regs_description"
+    description = "login.command.regs.description"
 )
 public class EmailBindCommand extends BaseCommandExecutor {
 
-    private final UltiToolsPlugin plugin;
     private final EmailVerificationService emailVerificationService;
     private final LoginService loginService;
 
-    public EmailBindCommand(UltiToolsPlugin plugin, EmailVerificationService emailVerificationService, LoginService loginService) {
-        this.plugin = plugin;
+    public EmailBindCommand(EmailVerificationService emailVerificationService, LoginService loginService) {
         this.emailVerificationService = emailVerificationService;
         this.loginService = loginService;
     }
@@ -43,30 +39,18 @@ public class EmailBindCommand extends BaseCommandExecutor {
         // Must be logged in
         if (!loginService.isLoggedIn(player.getUniqueId())) {
             // Red, as /changepassword and /setpassword send the same key (UltiTools-API 6.3.0 Phase 19, D19-155).
-            player.sendMessage(ChatColor.RED + ChatColor.translateAlternateColorCodes('&', plugin.i18n("please_login_first")));
+            player.sendMessage(loginService.text(player, "login.auth.please_login_first"));
             return;
         }
 
         if (arg.contains("@")) {
             // Email binding: /regs user@example.com
             BindResult result = emailVerificationService.requestEmailBind(player, arg);
-            String msg = plugin.i18n(result.getMessageKey());
-            if (result.getReplacements() != null) {
-                for (int i = 0; i < result.getReplacements().length - 1; i += 2) {
-                    msg = msg.replace(result.getReplacements()[i], result.getReplacements()[i + 1]);
-                }
-            }
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', msg));
+            player.sendMessage(loginService.text(player, result.getMessageKey(), result.getArguments()));
         } else {
             // Code verification: /regs 123456
             VerifyResult result = emailVerificationService.verifyEmailBind(player, arg);
-            String msg = plugin.i18n(result.getMessageKey());
-            if (result.getReplacements() != null) {
-                for (int i = 0; i < result.getReplacements().length - 1; i += 2) {
-                    msg = msg.replace(result.getReplacements()[i], result.getReplacements()[i + 1]);
-                }
-            }
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', msg));
+            player.sendMessage(loginService.text(player, result.getMessageKey(), result.getArguments()));
         }
     }
 
@@ -78,7 +62,7 @@ public class EmailBindCommand extends BaseCommandExecutor {
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(HelpLines.usage(ChatColor.translateAlternateColorCodes('&', plugin.i18n("help_email_bind"))));
-        sender.sendMessage(HelpLines.usage(ChatColor.translateAlternateColorCodes('&', plugin.i18n("help_email_verify"))));
+        sender.sendMessage(loginService.text(sender, "login.help.email_bind"));
+        sender.sendMessage(loginService.text(sender, "login.help.email_verify"));
     }
 }

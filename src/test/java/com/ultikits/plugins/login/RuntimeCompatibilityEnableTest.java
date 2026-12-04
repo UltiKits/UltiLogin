@@ -1,15 +1,18 @@
 package com.ultikits.plugins.login;
 
-import com.ultikits.plugins.login.i18n.CatalogueText;
 import com.ultikits.plugins.login.logging.PasswordLogFilterInstaller;
 import com.ultikits.plugins.login.service.LoginService;
 import com.ultikits.ultitools.UltiTools;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.PostConstruct;
-import com.ultikits.ultitools.context.SimpleContainer;
 import com.ultikits.ultitools.interfaces.impl.logger.PluginLogger;
-import com.ultikits.ultitools.manager.PluginManager;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginDescriptionFile;
 import org.junit.jupiter.api.Test;
@@ -17,17 +20,24 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
-import java.lang.reflect.Method;
+import java.nio.file.Files;
 import java.util.logging.Logger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
+@UltiToolsTest(UltiLogin.class)
 class RuntimeCompatibilityEnableTest {
-    private UltiLogin module(String language) {
+    @Autowired private UltiLogin loadedModule;
+    @Autowired private LoginService loginService;
+    @Autowired private Messages messages;
+
+    private UltiLogin module() throws ReflectiveOperationException {
         UltiLogin module = mock(UltiLogin.class);
         when(module.getLogger()).thenReturn(mock(PluginLogger.class));
-        when(module.i18n(anyString())).thenAnswer(CatalogueText.answer(language));
+        var field = UltiLogin.class.getDeclaredField("messages");
+        field.setAccessible(true);
+        field.set(module, messages);
         when(module.registerSelf()).thenCallRealMethod();
         when(module.refusesUnsupportedRuntime()).thenCallRealMethod();
         return module;
@@ -45,8 +55,8 @@ class RuntimeCompatibilityEnableTest {
     }
 
     @Test
-    void refusesBeforeAnyModuleActivation() {
-        UltiLogin module = module("en");
+    void refusesBeforeAnyModuleActivation() throws Exception {
+        UltiLogin module = module();
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class);
              MockedStatic<PasswordLogFilterInstaller> filters = mockStatic(PasswordLogFilterInstaller.class)) {
             org.bukkit.plugin.PluginManager plugins = runtime(bukkit, "1.20.6-R0.1-SNAPSHOT", "6.3.1-SNAPSHOT");
@@ -54,8 +64,7 @@ class RuntimeCompatibilityEnableTest {
             verify(plugins).getPlugin("UltiTools");
             verifyNoMoreInteractions(plugins);
             bukkit.verify(() -> Bukkit.getScheduler(), never());
-            verify(module.getLogger()).error("UltiLogin needs UltiTools 6.4.0 or later on Minecraft versions below 1.21 "
-                    + "(server: 1.20.6-R0.1-SNAPSHOT, UltiTools: 6.3.1-SNAPSHOT). Please update UltiTools.");
+            verify(module.getLogger()).error(render("login.log.runtime_incompatible", "1.20.6-R0.1-SNAPSHOT", "6.3.1-SNAPSHOT"));
             verify(module.getLogger(), never()).info(anyString());
             verify(module, never()).sensitiveCommandRegistry();
             verify(module, never()).activatePlayerLinks();
@@ -74,51 +83,62 @@ class RuntimeCompatibilityEnableTest {
     }
 
     @Test
-    void refusalMessageUsesChineseCatalogue() {
-        UltiLogin module = module("zh");
-        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
-            runtime(bukkit, "1.19.2", "6.3.0");
-            assertThat(module.registerSelf()).isFalse();
-            verify(module.getLogger()).error(CatalogueText.entries("zh").get("log_runtime_incompatible")
-                    .replace("{SERVER}", "1.19.2").replace("{FRAMEWORK}", "6.3.0"));
-            verify(module, never()).activatePlayerLinks();
-            verify(module, never()).registerVersionedProtections();
-            verify(module, never()).registerEquipmentSwapProtection();
+    void refusalMessageUsesChineseCatalogue() throws Exception {
+        var core = UltiTools.getInstance();
+        var config = core.getDataFolder().toPath().resolve("config.yml");
+        byte[] previous = Files.readAllBytes(config);
+        try {
+            var changed = YamlConfiguration.loadConfiguration(config.toFile());
+            changed.set("language", "zh");
+            changed.set("fallback-language", "zh");
+            changed.save(config.toFile());
+            core.reloadPluginsAndReport();
+            UltiLogin module = module();
+            try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+                runtime(bukkit, "1.19.2", "6.3.0");
+                assertThat(module.registerSelf()).isFalse();
+                String expected = render("login.log.runtime_incompatible", "1.19.2", "6.3.0");
+                assertThat(expected).contains("请更新 UltiTools").contains("1.19.2", "6.3.0");
+                verify(module.getLogger()).error(expected);
+                verify(module, never()).activatePlayerLinks();
+                verify(module, never()).registerVersionedProtections();
+                verify(module, never()).registerEquipmentSwapProtection();
+            }
+        } finally {
+            Files.write(config, previous);
+            core.reloadPluginsAndReport();
         }
     }
 
     @Test
-    void unknownVersionWarnsAndStillEnables() {
-        UltiLogin module = module("en");
-        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+    void unknownVersionWarnsAndStillEnables() throws Exception {
+        UltiLogin module = module();
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class);
+             MockedStatic<PasswordLogFilterInstaller> filters = mockStatic(PasswordLogFilterInstaller.class)) {
             runtime(bukkit, "unknown", "6.3.0");
             assertThat(module.registerSelf()).isTrue();
-            verify(module.getLogger()).warn("UltiLogin cannot determine runtime compatibility "
-                    + "(server: unknown, UltiTools: 6.3.0); continuing without the version gate.");
+            verify(module.getLogger()).warn(render("login.log.runtime_unknown", "unknown", "6.3.0"));
             verify(module).activatePlayerLinks();
-        } finally {
-            PasswordLogFilterInstaller.uninstall();
         }
     }
 
     @Test
-    void allowedVersionKeepsActivation() {
-        UltiLogin module = module("en");
-        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
-            runtime(bukkit, "1.21.11-R0.1-SNAPSHOT", "6.3.1-SNAPSHOT");
+    void allowedVersionKeepsActivation() throws Exception {
+        UltiLogin module = module();
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class);
+             MockedStatic<PasswordLogFilterInstaller> filters = mockStatic(PasswordLogFilterInstaller.class)) {
+            runtime(bukkit, "26.3.build.258-stable", "7.1.0");
             assertThat(module.registerSelf()).isTrue();
             verify(module).activatePlayerLinks();
             verify(module.getLogger(), never()).error(anyString());
             verify(module.getLogger(), never()).warn(anyString());
-        } finally {
-            PasswordLogFilterInstaller.uninstall();
         }
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"6.4.0", "6.4.0-SNAPSHOT"})
-    void oldServerWithCompatibleFrameworkActivatesBothHooks(String framework) {
-        UltiLogin module = module("en");
+    void oldServerWithCompatibleFrameworkActivatesBothHooks(String framework) throws Exception {
+        UltiLogin module = module();
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class);
              MockedStatic<PasswordLogFilterInstaller> filters = mockStatic(PasswordLogFilterInstaller.class)) {
             runtime(bukkit, "1.19.2-R0.1-SNAPSHOT", framework);
@@ -140,42 +160,15 @@ class RuntimeCompatibilityEnableTest {
     }
 
     @Test
-    void acceptedModuleActivatesItsOwnService() {
-        UltiLogin module = mock(UltiLogin.class);
-        SimpleContainer context = mock(SimpleContainer.class);
-        LoginService service = mock(LoginService.class);
-        when(module.getContext()).thenReturn(context);
-        when(context.getBean(LoginService.class)).thenReturn(service);
-        doCallRealMethod().when(module).activatePlayerLinks();
-        module.activatePlayerLinks();
-        verify(service).registerPlayerLinkHandler();
+    void acceptedModulePublishesItsOwnService() {
+        assertThat(UltiTools.getInstance().getPluginManager().getPluginList()).contains(loadedModule);
+        assertThat(loadedModule.getContext().getBean(LoginService.class)).isSameAs(loginService);
+        assertThat(org.bukkit.event.player.PlayerJoinEvent.getHandlerList().getRegisteredListeners())
+                .anyMatch(listener -> listener.getListener() instanceof com.ultikits.plugins.login.listener.LoginProtectionListener);
     }
 
-    @Test
-    void frameworkRefusalClosesContextAndNeverListsOrSchedulesModule() throws Exception {
-        UltiLogin module = module("en");
-        SimpleContainer context = mock(SimpleContainer.class);
-        when(module.getContext()).thenReturn(context);
-        when(module.getPluginName()).thenReturn("UltiLogin");
-        PluginManager manager = new PluginManager();
-        UltiTools core = mock(UltiTools.class);
-        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class);
-             MockedStatic<UltiTools> framework = mockStatic(UltiTools.class)) {
-            runtime(bukkit, "1.20.6", "6.3.1-SNAPSHOT");
-            framework.when(UltiTools::getInstance).thenReturn(core);
-            // Invoke the actual framework callback boundary after container assembly, not a copied branch.
-            Method attempt = PluginManager.class.getDeclaredMethod("attemptPluginRegistration", UltiToolsPlugin.class);
-            attempt.setAccessible(true);
-            assertThat(attempt.invoke(manager, module)).isEqualTo(false);
-            assertThat(manager.getPluginList()).doesNotContain(module);
-            verify(context).close();
-            verify(module, never()).activatePlayerLinks();
-            verify(module, never()).registerVersionedProtections();
-            verify(module, never()).registerEquipmentSwapProtection();
-            // onPluginRegistered is the path which schedules tasks; registerClass calls registerBukkit
-            // only when this callback returns true (also checked against the actual 6.3.x bytecode).
-            assertThat(manager.getTaskManager()).isNull();
-            bukkit.verify(() -> Bukkit.getScheduler(), never());
-        }
+    private String render(String key, String server, String framework) {
+        return PlainTextComponentSerializer.plainText().serialize(messages.render(messages.key(key), Audience.empty(),
+                Arg.string("server", server), Arg.string("framework", framework)));
     }
 }

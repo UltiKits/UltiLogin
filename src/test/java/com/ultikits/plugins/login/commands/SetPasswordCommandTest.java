@@ -1,178 +1,127 @@
 package com.ultikits.plugins.login.commands;
 
-import com.ultikits.plugins.login.UltiLoginTestHelper;
+import com.ultikits.plugins.login.UltiLogin;
 import com.ultikits.plugins.login.config.LoginConfig;
-import com.ultikits.plugins.login.i18n.CatalogueText;
-import com.ultikits.plugins.login.i18n.LoginSeams;
+import com.ultikits.plugins.login.entity.AccountData;
 import com.ultikits.plugins.login.service.LoginService;
-
-import org.bukkit.entity.Player;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.config.ConfigOverride;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.junit.jupiter.api.Test;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
-import java.util.UUID;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.contains;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
-/**
- * {@code /setpassword <new> <confirm>}: a player whose account was created on the web (empty game
- * password) sets their first game password, the backup password for when UltiCloud cannot be reached, while
- * logged in.
- */
-@DisplayName("SetPasswordCommand")
+@UltiToolsTest(value = UltiLogin.class, config = @ConfigOverride(module = UltiLogin.class,
+        entity = LoginConfig.class, key = "gui-mode.enabled", value = "false"))
 class SetPasswordCommandTest {
+    private static final String PASSWORD = "SyntheticBackup7";
+    @Autowired private UltiLogin module;
+    @Autowired private LoginService service;
+    @Autowired private Messages messages;
 
-    private LoginService loginService;
-    private SetPasswordCommand command;
-    private Player player;
-    private UUID playerUuid;
-    private LoginConfig config;
-
-    @BeforeEach
-    void setUp() throws Exception {
-        UltiLoginTestHelper.setUp();
-        loginService = mock(LoginService.class);
-        LoginSeams.speak(loginService, "zh");
-        command = new SetPasswordCommand(loginService);
-
-        playerUuid = UUID.randomUUID();
-        player = UltiLoginTestHelper.createMockPlayer("TestPlayer", playerUuid);
-
-        config = UltiLoginTestHelper.createDefaultConfig();
-        when(loginService.getConfig()).thenReturn(config);
+    @Test
+    void setsAndAuthenticatesWithFirstGamePassword(ServerMock server) {
+        PlayerMock player = webAccount(server, "WebFirstPassword", true);
+        expect(server, player, "setpw " + PASSWORD + " " + PASSWORD, "login.setpassword.success");
+        assertThat(service.hasNoGamePassword(player.getUniqueId())).isFalse();
+        assertThat(service.isLoggedIn(player.getUniqueId())).isTrue();
+        service.invalidateSession(player.getUniqueId());
+        assertThat(service.login(player, PASSWORD).isSuccess()).isTrue();
     }
 
-    @AfterEach
-    void tearDown() throws Exception {
-        UltiLoginTestHelper.tearDown();
+    @Test
+    void refusesToReplaceAnExistingPassword(ServerMock server) {
+        PlayerMock player = server.addPlayer("ExistingPassword");
+        player.setLocale(Locale.US);
+        assertThat(service.register(player, PASSWORD)).isTrue();
+        String before = service.getAccount(player.getUniqueId()).getPasswordHash();
+        drain(player);
+
+        server.dispatchCommand(player, "setpassword Replacement7 Replacement7");
+        var reply = player.nextComponentMessage();
+        assertThat(reply).isEqualTo(messages.render(messages.key("login.setpassword.already_set"), player));
+        assertThat(PlainTextComponentSerializer.plainText().serialize(reply)).contains("/changepassword");
+        assertThat(player.nextComponentMessage()).isNull();
+        assertThat(service.getAccount(player.getUniqueId()).getPasswordHash()).isEqualTo(before);
     }
 
-    private static String text(String key) {
-        // Read before any verify(...) starts, and without throwing, so a missing key shows up as a
-        // plain mismatch rather than as an unfinished verification.
-        return CatalogueText.entries("zh").getOrDefault(key, key).replace("&c", "").replace("&a", "").replace("&e", "");
+    @Test
+    void refusesUnauthenticatedPlayer(ServerMock server) {
+        PlayerMock player = webAccount(server, "WebNotLoggedIn", false);
+        expect(server, player, "setpassword " + PASSWORD + " " + PASSWORD, "login.auth.login_no_game_password_backup");
+        new SetPasswordCommand(service).setPassword(player, PASSWORD, PASSWORD);
+        new MessageAssertions(messages).assertMessage(player, messages.key("login.auth.please_login_first"));
+        assertThat(service.hasNoGamePassword(player.getUniqueId())).isTrue();
+        assertThat(service.isLoggedIn(player.getUniqueId())).isFalse();
     }
 
-    @Nested
-    @DisplayName("Test 9: /setpassword <new> <confirm>")
-    class SetPassword {
+    @Test
+    void refusesMismatchAndEnforcesRegistrationPolicy(ServerMock server) {
+        PlayerMock player = webAccount(server, "WebValidation", true);
+        expect(server, player, "setpassword " + PASSWORD + " AnotherBackup7", "login.change.password_mismatch");
+        assertThat(service.hasNoGamePassword(player.getUniqueId())).isTrue();
+        expect(server, player, "setpassword 123 123", "login.auth.password_too_short", Arg.number("min", 6));
+        assertThat(service.hasNoGamePassword(player.getUniqueId())).isTrue();
+    }
 
-        @Test
-        @DisplayName("logged in with an empty hash: the password is set and the player is told")
-        void setsPassword() {
-            when(loginService.isLoggedIn(playerUuid)).thenReturn(true);
-            when(loginService.hasNoGamePassword(playerUuid)).thenReturn(true);
-            when(loginService.isPasswordValid("secret123")).thenReturn(true);
-            when(loginService.setInitialPassword(playerUuid, "secret123")).thenReturn(true);
-
-            command.setPassword(player, "secret123", "secret123");
-
-            verify(loginService).setInitialPassword(playerUuid, "secret123");
-            String expected = text("setpassword_success");
-            verify(player).sendMessage(contains(expected));
-        }
-
-        @Test
-        @DisplayName("an account that already has a game password is refused and pointed at /changepassword")
-        void refusesExistingPassword() {
-            when(loginService.isLoggedIn(playerUuid)).thenReturn(true);
-            when(loginService.hasNoGamePassword(playerUuid)).thenReturn(false);
-            when(loginService.isPasswordValid(anyString())).thenReturn(true);
-
-            command.setPassword(player, "secret123", "secret123");
-
-            verify(loginService, never()).setInitialPassword(any(), anyString());
-            verify(player).sendMessage(contains("/changepassword"));
-        }
-
-        @Test
-        @DisplayName("not logged in: refused")
-        void refusesNotLoggedIn() {
-            when(loginService.isLoggedIn(playerUuid)).thenReturn(false);
-            when(loginService.hasNoGamePassword(playerUuid)).thenReturn(true);
-            when(loginService.isPasswordValid(anyString())).thenReturn(true);
-
-            command.setPassword(player, "secret123", "secret123");
-
-            verify(loginService, never()).setInitialPassword(any(), anyString());
-            String expected = text("please_login_first");
-            verify(player).sendMessage(contains(expected));
-        }
-
-        @Test
-        @DisplayName("mismatched confirmation: refused")
-        void refusesMismatch() {
-            when(loginService.isLoggedIn(playerUuid)).thenReturn(true);
-            when(loginService.hasNoGamePassword(playerUuid)).thenReturn(true);
-            when(loginService.isPasswordValid(anyString())).thenReturn(true);
-
-            command.setPassword(player, "secret123", "secret124");
-
-            verify(loginService, never()).setInitialPassword(any(), anyString());
-            String expected = text("change_password_mismatch");
-            verify(player).sendMessage(contains(expected));
-        }
-
-        @Test
-        @DisplayName("the /register password policy applies")
-        void appliesPasswordPolicy() {
-            when(loginService.isLoggedIn(playerUuid)).thenReturn(true);
-            when(loginService.hasNoGamePassword(playerUuid)).thenReturn(true);
-            when(loginService.isPasswordValid("123")).thenReturn(false);
-            when(loginService.getPasswordValidationError("123")).thenReturn("密码太短");
-
-            command.setPassword(player, "123", "123");
-
-            verify(loginService, never()).setInitialPassword(any(), anyString());
-            verify(player).sendMessage(contains("密码太短"));
-        }
-
-        @Test
-        @DisplayName("a failed write is reported, not shown as success")
-        void reportsFailedWrite() {
-            when(loginService.isLoggedIn(playerUuid)).thenReturn(true);
-            when(loginService.hasNoGamePassword(playerUuid)).thenReturn(true);
-            when(loginService.isPasswordValid(anyString())).thenReturn(true);
-            when(loginService.setInitialPassword(playerUuid, "secret123")).thenReturn(false);
-
-            command.setPassword(player, "secret123", "secret123");
-
-            String failed = text("setpassword_failed");
-            String success = text("setpassword_success");
-            verify(player).sendMessage(contains(failed));
-            verify(player, never()).sendMessage(contains(success));
-        }
-
-        @Test
-        @DisplayName("bare /setpassword shows the usage")
-        void help() {
-            when(config.isGuiModeEnabled()).thenReturn(false);
-            when(config.getMinPasswordLength()).thenReturn(6);
-            when(config.getMaxPasswordLength()).thenReturn(32);
-
-            command.help(player);
-
-            verify(player).sendMessage(contains(text("help_setpassword_backup")));
-            verify(player).sendMessage(contains("6-32"));
+    @Test
+    void reportsAWriteThatDidNotReachStorageWithoutClaimingSuccess(ServerMock server) throws Exception {
+        PlayerMock player = webAccount(server, "WebWriteFailure", true);
+        try (AccountWriteFault lostWrite = new AccountWriteFault(service)) {
+            expect(server, player, "setpassword " + PASSWORD + " " + PASSWORD, "login.setpassword.failed");
+            lostWrite.assertWriteAttempted();
+            assertThat(service.hasNoGamePassword(player.getUniqueId())).isTrue();
         }
     }
 
     @Test
-    @DisplayName("setpassword is not usable before login: the default allowed-commands list does not contain it")
-    void notInAllowedCommands() {
-        assertThat(new LoginConfig().getAllowedCommands())
-                .as("control: the list is the shipped default")
-                .contains("login", "panel")
+    void helpShowsBackupUsageAndConfiguredPasswordLength(ServerMock server) {
+        PlayerMock player = webAccount(server, "BackupHelp", true);
+        server.dispatchCommand(player, "setpassword");
+        var assertion = new MessageAssertions(messages);
+        assertion.assertMessage(player, messages.key("login.help.setpassword_backup"));
+        assertion.assertMessage(player, messages.key("login.help.password_length"), Arg.number("min", 6), Arg.number("max", 32));
+        assertThat(player.nextComponentMessage()).isNull();
+    }
+
+    @Test
+    void setPasswordIsNotAnAllowedCommandBeforeLogin() {
+        assertThat(new LoginConfig().getAllowedCommands()).contains("login", "panel")
                 .doesNotContain("setpassword", "setpw");
+    }
+
+    private PlayerMock webAccount(ServerMock server, String name, boolean loggedIn) {
+        PlayerMock player = server.addPlayer(name);
+        AccountData account = new AccountData();
+        account.setPlayerUuid(player.getUniqueId().toString());
+        account.setPlayerName(player.getName());
+        account.setPasswordHash("");
+        module.getDataOperator(AccountData.class).insert(account);
+        assertThat(service.hasNoGamePassword(player.getUniqueId())).isTrue();
+        if (loggedIn) {
+            assertThat(service.forceLogin(player)).isTrue();
+        }
+        drain(player);
+        return player;
+    }
+
+    private void expect(ServerMock server, PlayerMock player, String command, String key, Arg... args) {
+        server.dispatchCommand(player, command);
+        new MessageAssertions(messages).assertMessage(player, messages.key(key), args);
+        assertThat(player.nextComponentMessage()).isNull();
+    }
+
+    private static void drain(PlayerMock player) {
+        while (player.nextComponentMessage() != null) {
+            continue;
+        }
     }
 }

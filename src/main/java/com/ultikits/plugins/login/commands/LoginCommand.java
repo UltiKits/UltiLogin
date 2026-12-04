@@ -1,11 +1,11 @@
 package com.ultikits.plugins.login.commands;
 
-import com.ultikits.plugins.login.config.LoginConfig;
+import com.ultikits.plugins.login.config.ConfigTextDefaults;
 import com.ultikits.plugins.login.service.LoginService;
 import com.ultikits.ultitools.abstracts.command.BaseCommandExecutor;
 import com.ultikits.ultitools.annotations.command.*;
 
-import org.bukkit.ChatColor;
+import com.ultikits.ultitools.text.Arg;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -18,7 +18,7 @@ import org.bukkit.entity.Player;
 @CmdTarget(CmdTarget.CmdTargetType.PLAYER)
 @CmdExecutor(
     alias = {"login", "l"},
-    description = "command_login_description"
+    description = "login.command.login.description"
 )
 public class LoginCommand extends BaseCommandExecutor {
 
@@ -30,31 +30,28 @@ public class LoginCommand extends BaseCommandExecutor {
     
     @CmdMapping(format = "<password>")
     public void login(@CmdSender Player player, @CmdParam("password") String password) {
-        LoginConfig config = loginService.getConfig();
-        
         // Check if already logged in
         if (loginService.isLoggedIn(player.getUniqueId())) {
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', config.getAlreadyLogged()));
+            player.sendMessage(loginService.text(player, ConfigTextDefaults.ALREADY_LOGGED));
             return;
         }
         
         // Check if registered
         if (!loginService.isRegistered(player.getUniqueId())) {
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', config.getNotRegistered()));
+            player.sendMessage(loginService.text(player, ConfigTextDefaults.NOT_REGISTERED));
             return;
         }
         
         // Check if locked
         if (loginService.isLocked(player)) {
             long remaining = loginService.getRemainingLockoutTime(player);
-            String message = config.getAccountLocked().replace("{TIME}", String.valueOf(remaining));
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', message));
+            player.sendMessage(loginService.text(player, ConfigTextDefaults.ACCOUNT_LOCKED, Arg.number("time", remaining)));
             return;
         }
         
         // Login with new result object
         LoginService.LoginResult result = loginService.login(player, password);
-        player.sendMessage(ChatColor.translateAlternateColorCodes('&', result.getMessage()));
+        player.sendMessage(result.getMessage());
     }
     
     @CmdMapping(format = "")
@@ -64,6 +61,6 @@ public class LoginCommand extends BaseCommandExecutor {
     
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(ChatColor.YELLOW + loginService.i18n("help_login"));
+        sender.sendMessage(loginService.text(sender, "login.help.login"));
     }
 }

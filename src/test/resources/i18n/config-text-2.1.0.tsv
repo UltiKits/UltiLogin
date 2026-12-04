@@ -1,0 +1,25 @@
+# UltiLogin v2.1.0 login.yml defaults: enum, message key, path, shipped Chinese, and English write-back value.
+GUI_LOGIN_TITLE	login.gui.enter_password	gui-mode.title-login	&6请输入密码	&6Enter Password
+GUI_REGISTER_TITLE	login.gui.set_password	gui-mode.title-register	&6请设置密码	&6Set Password
+GUI_CONFIRM_TITLE	login.gui.confirm_password	gui-mode.title-confirm	&6请再次输入密码	&6Confirm Password
+REGISTER_PROMPT	login.auth.register_prompt	messages.register-prompt	&e请使用 /register <密码> <确认密码> 注册账号	&ePlease use /register <password> <confirm> to register
+REGISTER_PROMPT_GUI	login.auth.register_prompt_gui	messages.register-prompt-gui	&e请在弹出的界面中设置密码	&ePlease set your password in the popup
+LOGIN_PROMPT	login.auth.login_prompt	messages.login-prompt	&e请使用 /login <密码> 登录	&ePlease use /login <password> to login
+LOGIN_PROMPT_GUI	login.auth.login_prompt_gui	messages.login-prompt-gui	&e请在弹出的界面中输入密码	&ePlease enter your password in the popup
+REGISTER_SUCCESS	login.auth.register_success	messages.register-success	&a注册成功！欢迎加入服务器！	&aRegistration successful! Welcome to the server!
+LOGIN_SUCCESS	login.auth.login_success	messages.login-success	&a登录成功！欢迎回来！	&aLogin successful! Welcome back!
+ALREADY_LOGGED	login.auth.already_logged	messages.already-logged	&e你已经登录了！	&eYou are already logged in!
+NOT_REGISTERED	login.auth.not_registered	messages.not-registered	&c你还没有注册！请先注册。	&cYou are not registered! Please register first.
+ALREADY_REGISTERED	login.auth.already_registered	messages.already-registered	&c你已经注册过了！请直接登录。	&cYou are already registered! Please login.
+PASSWORD_MISMATCH	login.auth.password_mismatch	messages.password-mismatch	&c两次输入的密码不一致！	&cPasswords do not match!
+PASSWORD_TOO_SHORT	login.auth.password_too_short	messages.password-too-short	&c密码太短！至少需要 {MIN} 个字符。	&cPassword too short! At least {MIN} characters required.
+PASSWORD_TOO_LONG	login.auth.password_too_long	messages.password-too-long	&c密码太长！最多 {MAX} 个字符。	&cPassword too long! Maximum {MAX} characters allowed.
+TIMEOUT_KICK	login.auth.timeout_kick	messages.timeout-kick	&c登录超时！请重新连接。	&cLogin timeout! Please reconnect.
+ACCOUNT_LOCKED	login.auth.account_locked	messages.account-locked	&c登录失败次数过多！请在 {TIME} 秒后重试。	&cToo many failed login attempts! Please try again in {TIME} seconds.
+ATTEMPTS_REMAINING	login.auth.attempts_remaining	messages.attempts-remaining	&c密码错误！剩余尝试次数: {COUNT}	&cWrong password! Remaining attempts: {COUNT}
+GUI_PASSWORD_INVALID	login.gui.password_invalid	messages.gui-password-invalid	&c密码必须是 {LENGTH} 位数字！	&cPassword must be {LENGTH} digits!
+ADMIN_PASSWORD_RESET	login.admin.password_reset	messages.admin.password-reset	&a已重置玩家 {PLAYER} 的密码为: {PASSWORD}	&aReset password for player {PLAYER} to: {PASSWORD}
+ADMIN_FORCE_LOGIN	login.admin.force_login	messages.admin.force-login	&a已强制登录玩家 {PLAYER}	&aForce logged in player {PLAYER}
+ADMIN_UNREGISTER	login.admin.unregister	messages.admin.unregister	&a已删除玩家 {PLAYER} 的账号	&aDeleted account for player {PLAYER}
+ADMIN_PLAYER_NOT_FOUND	login.admin.player_not_found	messages.admin.player-not-found	&c找不到玩家 {PLAYER}	&cPlayer {PLAYER} not found
+ADMIN_ACCOUNT_NOT_FOUND	login.admin.account_not_found	messages.admin.account-not-found	&c玩家 {PLAYER} 尚未注册	&cPlayer {PLAYER} is not registered

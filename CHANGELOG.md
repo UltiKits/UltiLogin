@@ -5,6 +5,31 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+- Migrate to UltiTools-API 7.1.0. Built-in login messages and keypad titles follow the recipient's language;
+  the module no longer writes translated defaults into `login.yml`. Custom values in that file keep their
+  legacy color codes and placeholders.
+- 迁移至 UltiTools-API 7.1.0。内置登录文案和键盘标题随收件者语言显示，不再把译文写回 `login.yml`。
+  该文件中的自定义值继续使用原有颜色码和占位符。
+- Credential commands now use the UltiTools-API 7.1.0 argument rules: a double quote at the start of an argument
+  opens a quoted value, which loses the surrounding quotes; an unclosed quote is rejected. An existing account
+  with a literal double quote in its password may no longer be able to log in using the same command text.
+  An administrator can use `/logadmin reset <player>` to generate a replacement. Registration and password changes
+  use the new rules as well. See UltiKits/UltiTools-Reborn#1214.
+- 凭据命令采用 UltiTools-API 7.1.0 的参数规则：参数开头的双引号会开启引号内容，成对的外层引号不计入值，未闭合的引号会被拒绝。
+  旧账户的密码如果含有字面双引号，升级后用原命令文本可能无法登录。管理员可用 `/logadmin reset <player>` 生成替代密码。
+  新注册和改密也使用新规则。见 UltiKits/UltiTools-Reborn#1214。
+- The login and registration keypads use the public Paper inventory API so rapid clicks on the same digit still count
+  individually. UltiTools-API 7.1.0's Grid suppresses a second left click on the same slot within 250 ms
+  (UltiKits/UltiTools-Reborn#1213). The player inventory stays locked until authentication.
+- 登录和注册数字键盘使用 Paper 公开背包 API，快速连点同一数字时仍逐次录入。UltiTools-API 7.1.0 的 Grid 会忽略同一格
+  250 毫秒内的第二次左键点击（UltiKits/UltiTools-Reborn#1213）。未登录前仍无法操作自己的背包。
+- Custom `lang/` translations are not imported. Use the [migration table](docs/migration-6x-to-7x.md) to copy
+  them as MiniMessage into `plugins/UltiTools/pluginConfig/UltiLogin/messages/<locale>.yml`.
+- `lang/` 中的自定义翻译不会自动导入。请按[迁移对照表](docs/migration-6x-to-7x.md)改成 MiniMessage，
+  写入 `plugins/UltiTools/pluginConfig/UltiLogin/messages/<locale>.yml`。
+
 ## [2.1.0] - 2026-11-09
 
 ### Added

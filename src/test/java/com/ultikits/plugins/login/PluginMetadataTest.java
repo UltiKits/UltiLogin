@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * repository's own records (UltiKits/UltiTools-Reborn#474, #544).
  * <ul>
  *   <li>{@code api-version} is the lowest UltiTools level this build runs on. This module is built
- *       against UltiTools-API 6.3.1, so it must declare {@code 631}: an older framework then refuses it
+ *       against UltiTools-API 7.1.0, so it must declare {@code 710}: an older framework then refuses it
  *       at load with a clear warning instead of failing part-way through start-up. The framework
  *       compares {@code api-version} with its own level, which writes its version's numbers together
  *       ({@code 6.3.1} is {@code 631}), so a patch release can raise the floor and the patch now
@@ -41,22 +41,21 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Files outside the test classpath are found from the project directory Surefire reports
  * ({@code basedir}), not from whatever directory the runner started in.
  */
-@DisplayName("Release metadata: api-version 631, identify-string and the README's framework floor")
+@DisplayName("Release metadata: api-version 710, identify-string and the README's framework floor")
 class PluginMetadataTest {
 
-    /** The UltiTools level this module needs: 6.3.1, encoded the way {@code api-version} encodes it. */
-    private static final int REQUIRED_API_VERSION = 631;
+    /** The UltiTools level this module needs: 7.1.0, encoded the way {@code api-version} encodes it. */
+    private static final int REQUIRED_API_VERSION = 710;
 
     /** The README's UltiTools-API badge, e.g. {@code UltiTools--API-6.3.0%2B-blue}. */
     private static final Pattern BADGE = Pattern.compile("UltiTools--API-(\\d+\\.\\d+\\.\\d+)(?:%2B|\\+)?-");
 
     /**
      * A minimum-version claim in prose: {@code 6.3.0+}, {@code 6.3.0 或更高版本}, {@code 6.3.0 or later}.
-     * Only major version 6 is read, which in these READMEs is always the framework (module versions are
-     * 1.x/2.x; Paper and Java are written with two components).
+     * Only framework major versions 6 and 7 occur in compatibility claims for this module.
      */
     private static final Pattern MINIMUM_CLAIM =
-            Pattern.compile("\\b(6\\.\\d+\\.\\d+)(?:\\+|%2B|\\s*或更高|\\s+or (?:later|newer|higher))");
+            Pattern.compile("\\b([67]\\.\\d+\\.\\d+)(?:\\+|%2B|\\s*或更高|\\s+or (?:later|newer|higher))");
 
     private static YamlConfiguration shippedPluginYml() throws IOException {
         InputStream in = PluginMetadataTest.class.getClassLoader().getResourceAsStream("plugin.yml");
@@ -95,13 +94,14 @@ class PluginMetadataTest {
     }
 
     @Test
-    @DisplayName("plugin.yml declares api-version 631")
-    void declaresApiVersion631() throws Exception {
+    @DisplayName("plugin.yml declares api-version 710 and its source language")
+    void declaresApiVersion710() throws Exception {
         YamlConfiguration yml = shippedPluginYml();
         // Control: this is the module's own descriptor, not some other plugin.yml on the classpath.
         assertThat(yml.getString("main")).as("control: main class").isEqualTo(UltiLogin.class.getName());
 
         assertThat(yml.getInt("api-version", -1)).as("api-version").isEqualTo(REQUIRED_API_VERSION);
+        assertThat(yml.getString("source-language")).as("source-language").isEqualTo("zh");
     }
 
     @Test
@@ -118,14 +118,14 @@ class PluginMetadataTest {
     }
 
     @Test
-    @DisplayName("the README's badge and every framework minimum in its prose name UltiTools-API 6.3.1")
+    @DisplayName("the README's badge and every framework minimum in its prose name UltiTools-API 7.1.0")
     void readmeNamesTheDeclaredFloor() throws Exception {
         String text = read(projectFile("README.md"));
         Matcher badge = BADGE.matcher(text);
         // Control: the badge is really there and parsed, so the comparison below is not vacuous.
         assertThat(badge.find()).as("README carries the UltiTools-API badge").isTrue();
         assertThat(namesLevel(badge.group(1), REQUIRED_API_VERSION))
-                .as("badge %s names UltiTools-API 6.3.1", badge.group(1))
+                .as("badge %s names UltiTools-API 7.1.0", badge.group(1))
                 .isTrue();
 
         List<String> stale = new ArrayList<>();
@@ -135,7 +135,7 @@ class PluginMetadataTest {
                 stale.add(claim.group());
             }
         }
-        assertThat(stale).as("framework minimums in the README that are not 6.3.1").isEmpty();
+        assertThat(stale).as("framework minimums in the README that are not 7.1.0").isEmpty();
     }
 
     @Test

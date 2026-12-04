@@ -1,12 +1,11 @@
 package com.ultikits.plugins.login;
 
-import com.ultikits.plugins.login.config.ConfigTextDefaults;
 import com.ultikits.plugins.login.config.LoginConfig;
 import com.ultikits.plugins.login.config.RemovedConfigKeys;
 import com.ultikits.plugins.login.logging.CloudSensitiveCommands;
 import com.ultikits.plugins.login.logging.PasswordCommandMask;
 import com.ultikits.plugins.login.logging.PasswordLogFilterInstaller;
-import com.ultikits.plugins.login.util.Placeholders;
+import com.ultikits.plugins.login.util.LoginText;
 import com.ultikits.plugins.login.util.RuntimeCompatibility;
 import com.ultikits.plugins.login.service.LoginService;
 import com.ultikits.plugins.login.listener.LoginProtectionListener;
@@ -25,11 +24,13 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
 import com.ultikits.ultitools.UltiTools;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.UltiToolsModule;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.websocket.SensitiveCommandRegistry;
 
 import java.io.File;
-import java.io.IOException;
 
 /**
  * UltiLogin - Player login and registration system.
@@ -73,6 +74,13 @@ public class UltiLogin extends UltiToolsPlugin {
     private Listener equipmentSwapListener;
     private boolean equipmentSwapProtectionInitialized;
 
+    @Autowired
+    private Messages messages;
+
+    private String logText(String key, Arg... args) {
+        return LoginText.serverPlain(messages, key, args);
+    }
+
     /** Package-private seam so enable tests can exercise the runtime check without core bootstrap. */
     boolean refusesUnsupportedRuntime() {
         String server = Bukkit.getBukkitVersion();
@@ -80,11 +88,11 @@ public class UltiLogin extends UltiToolsPlugin {
         String version = framework == null ? null : framework.getDescription().getVersion();
         RuntimeCompatibility.Result result = RuntimeCompatibility.check(server, version);
         if (result == RuntimeCompatibility.Result.UNKNOWN) {
-            getLogger().warn(Placeholders.fill(i18n("log_runtime_unknown"),
-                    "{SERVER}", String.valueOf(server), "{FRAMEWORK}", String.valueOf(version)));
+            getLogger().warn(logText("login.log.runtime_unknown",
+                    Arg.string("server", String.valueOf(server)), Arg.string("framework", String.valueOf(version))));
         } else if (result == RuntimeCompatibility.Result.REFUSE) {
-            getLogger().error(Placeholders.fill(i18n("log_runtime_incompatible"),
-                    "{SERVER}", server, "{FRAMEWORK}", version));
+            getLogger().error(logText("login.log.runtime_incompatible",
+                    Arg.string("server", server), Arg.string("framework", version)));
             return true;
         }
         return false;
@@ -101,14 +109,13 @@ public class UltiLogin extends UltiToolsPlugin {
             return false;
         }
         activatePlayerLinks();
-        getLogger().info(i18n("login_enabled"));
+        getLogger().info(logText("login.auth.login_enabled"));
         registerSensitiveCommands();
         installPasswordLogFilter();
         // Deleting a key from LoginConfig does nothing to the operator's existing file, so tell
         // them about any key this version no longer reads (UltiKits/UltiLogin#23).
         warnAboutRemovedConfigKeys();
         warnAboutUnusableLockoutType();
-        writeConfigTextInServerLanguage();
         registerVersionedProtections();
         registerEquipmentSwapProtection();
         return true;
@@ -123,7 +130,6 @@ public class UltiLogin extends UltiToolsPlugin {
     protected void onReload() {
         warnAboutRemovedConfigKeys();
         warnAboutUnusableLockoutType();
-        writeConfigTextInServerLanguage();
     }
 
     /**
@@ -138,7 +144,7 @@ public class UltiLogin extends UltiToolsPlugin {
         } finally {
             String problem = PasswordLogFilterInstaller.uninstall();
             if (problem != null) {
-                getLogger().warn(Placeholders.fill(i18n("log_password_filter_removal_failed"), "{REASON}", problem));
+                getLogger().warn(logText("login.log.password_filter_removal_failed", Arg.string("reason", problem)));
             }
         }
     }
@@ -170,20 +176,20 @@ public class UltiLogin extends UltiToolsPlugin {
                     }
                 }, owner, false);
             } else {
-                getLogger().warn(i18n("log_mount_hook_unavailable"));
+                getLogger().warn(logText("login.log.mount_hook_unavailable"));
             }
         }
         if (eventClass(PICK_ITEM_EVENT) != null) {
             pickItemListener = createPickItemListener();
             manager.registerEvents(pickItemListener, owner);
         } else {
-            getLogger().warn(i18n("log_pick_item_hook_unavailable"));
+            getLogger().warn(logText("login.log.pick_item_hook_unavailable"));
         }
         if (eventClass(OPEN_SIGN_EVENT) != null) {
             openSignListener = createOpenSignListener();
             manager.registerEvents(openSignListener, owner);
         } else {
-            getLogger().warn(i18n("log_open_sign_hook_unavailable"));
+            getLogger().warn(logText("login.log.open_sign_hook_unavailable"));
         }
         versionedProtectionsInitialized = true;
     }
@@ -244,7 +250,7 @@ public class UltiLogin extends UltiToolsPlugin {
         }
         if (!equipmentSwapEventAvailable()) {
             equipmentSwapProtectionInitialized = true;
-            getLogger().warn(i18n("log_equipment_swap_hook_unavailable"));
+            getLogger().warn(logText("login.log.equipment_swap_hook_unavailable"));
             return;
         }
         Listener listener = createEquipmentSwapListener();
@@ -303,7 +309,7 @@ public class UltiLogin extends UltiToolsPlugin {
     private void installPasswordLogFilter() {
         String problem = PasswordLogFilterInstaller.install(PasswordCommandMask.forModuleCommands());
         if (problem != null) {
-            getLogger().warn(Placeholders.fill(i18n("log_password_filter_unavailable"), "{REASON}", problem));
+            getLogger().warn(logText("login.log.password_filter_unavailable", Arg.string("reason", problem)));
         }
     }
 
@@ -317,46 +323,19 @@ public class UltiLogin extends UltiToolsPlugin {
         if (config == null || LoginConfig.isUsableLockoutType(config.getLockoutType())) {
             return;
         }
-        // The value as written is inserted in the same pass as the rest (Placeholders#fill), so a
-        // value that contains a placeholder token is shown exactly as the operator wrote it.
-        getLogger().warn(Placeholders.fill(i18n("log_unusable_lockout_type"),
-                "{FILE}", LoginConfig.CONFIG_FILE,
-                "{KEY}", "security.lockout-type",
-                "{VALUE}", String.valueOf(config.getLockoutType()),
-                "{DEFAULT}", LoginConfig.LOCKOUT_TYPE_DEFAULT));
-    }
-
-    /**
-     * Writes every GUI title and message in {@code login.yml} that is still built-in text in the
-     * server's language and saves the file once, so the file holds what the module sends; any other
-     * value is the operator's and is kept (maintainer decision 2026-09-25, UltiKits/UltiLogin#20). Runs
-     * from {@link #registerSelf()} and from {@link #onReload()}, both after the module's language is
-     * loaded -- never from a configuration change listener, which the framework fires before it reloads
-     * the language. A value already in the current language matches nothing to replace, so a second
-     * start writes nothing.
-     * The text comes from this jar's own catalogue for the server's language, not from {@code i18n} (which
-     * reads the operator's extracted language file first), so every value written is one the next pass
-     * recognises.
-     */
-    private void writeConfigTextInServerLanguage() {
-        LoginConfig config = getConfig(LoginConfig.class);
-        if (config == null || !config.materializeText(ConfigTextDefaults.jarLanguage(LoginConfig.class, getLanguageCode())::getLocalizedText)) {
-            return;
-        }
-        try {
-            config.save();
-        } catch (IOException e) {
-            getLogger().warn(e, i18n("log_config_default_save_failed").replace("{FILE}", LoginConfig.CONFIG_FILE));
-        }
+        getLogger().warn(logText("login.log.unusable_lockout_type",
+                Arg.string("file", LoginConfig.CONFIG_FILE), Arg.string("key", "security.lockout-type"),
+                Arg.string("value", String.valueOf(config.getLockoutType())),
+                Arg.string("default", LoginConfig.LOCKOUT_TYPE_DEFAULT)));
     }
 
     private void warnAboutRemovedConfigKeys() {
         // Advisory only: this runs on the enable path of the module whose absence means nobody is
         // asked to log in, so nothing it throws may cost the module its enable or its reload.
         try {
-            RemovedConfigKeys.warnAboutLeftovers(operatorConfigFile(), getLogger()::warn, this);
+            RemovedConfigKeys.warnAboutLeftovers(operatorConfigFile(), getLogger()::warn, messages);
         } catch (RuntimeException e) {
-            getLogger().warn(e, i18n("log_removed_key_check_failed").replace("{FILE}", LoginConfig.CONFIG_FILE));
+            getLogger().warn(e, logText("login.log.removed_key_check_failed", Arg.string("file", LoginConfig.CONFIG_FILE)));
         }
     }
 

@@ -2,35 +2,36 @@ package com.ultikits.plugins.login.config;
 
 import com.ultikits.plugins.login.UltiLogin;
 import com.ultikits.plugins.login.i18n.CatalogueText;
-import com.ultikits.ultitools.abstracts.AbstractConfigEntity;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.text.Messages;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.mockito.Answers;
-import org.mockito.Mockito;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The comments above the keys of {@code config/login.yml} and {@code config/email.yml} come from the
  * module's language files, so a server set to English writes English comments (UltiKits/UltiLogin#46;
- * framework UltiTools-Reborn#542). Every case runs the framework's real
- * {@code AbstractConfigEntity#init} on a temporary folder and answers {@code i18n} from the module's real
- * catalogues.
+ * framework UltiTools-Reborn#542). The framework loads the module's real message catalogues;
+ * the historical English and Chinese strings are independent expectations for the generated files.
  * <p>
  * 注释从语言文件取：英文服务器写入英文注释，中文服务器写入中文注释；升级时只改注释，不改值。
  */
 @DisplayName("login.yml and email.yml write their comments in the server's language (#46)")
+@UltiToolsTest(UltiLogin.class)
 class LoginConfigCommentsTest {
 
     /** The keys of {@code config/login.yml}: path in the file, then the catalogue key of the comment above it. */
@@ -92,42 +93,36 @@ class LoginConfigCommentsTest {
     /** What earlier versions wrote above {@code security.lockout-type}: the catalogue's text before #45 extended it. */
     private static final String OLD_LOCKOUT_TYPE_ZH = "\u5c01\u7981\u7c7b\u578b\uff1aIP / UUID / BOTH";
 
-    @TempDir
-    Path tempDir;
+    @Autowired private UltiLogin module;
+    @Autowired private Messages messages;
+    private ConfigDiskFixture files;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        files = new ConfigDiskFixture(module);
+    }
+
+    @AfterEach
+    void tearDown() throws IOException {
+        if (files != null) {
+            files.close();
+        }
+    }
 
     private File file(String relative) {
-        return new File(tempDir.toFile(), relative);
+        return files.file(relative).toFile();
     }
 
     private String read(String relative) throws IOException {
         return new String(Files.readAllBytes(file(relative).toPath()), StandardCharsets.UTF_8);
     }
 
-    private <T extends AbstractConfigEntity> T load(T config, String language) throws IOException {
-        Files.createDirectories(file("config").toPath());
-        // The module's own class, so the framework's real shippedCatalogueTexts reads this module's catalogues from
-        // its code source and recognises a comment it wrote in either language as its own (framework #604, PR #611).
-        UltiToolsPlugin plugin = Mockito.mock(UltiLogin.class, invocation -> {
-            String name = invocation.getMethod().getName();
-            if ("shippedCatalogueTexts".equals(name)) {
-                return invocation.callRealMethod();
-            }
-            if ("getConfigFolder".equals(name)) {
-                return tempDir.toString();
-            }
-            if ("getConfigFile".equals(name)) {
-                return new File(tempDir.toFile(), invocation.<String>getArgument(0));
-            }
-            if ("i18n".equals(name)) {
-                return CatalogueText.answer(language).answer(invocation);
-            }
-            if ("getPluginName".equals(name)) {
-                return "UltiLogin";
-            }
-            return Answers.RETURNS_DEFAULTS.answer(invocation);
-        });
-        config.init(plugin);
-        return config;
+    private void generateFreshFiles(String language) throws IOException {
+        files.useLanguage(language);
+        Files.delete(file(LoginConfig.CONFIG_FILE).toPath());
+        Files.delete(file(ConfigDiskFixture.EMAIL_CONFIG_FILE).toPath());
+        files.load(new LoginConfig());
+        files.load(new EmailConfig());
     }
 
     /** The comment above {@code path}, read through YAML so that nested keys sharing a name are told apart. */
@@ -155,8 +150,7 @@ class LoginConfigCommentsTest {
     @Test
     @DisplayName("a fresh install under language: en writes the English comment above every key of both files, and no Chinese one")
     void freshInstallWritesEnglishComments() throws IOException {
-        load(new LoginConfig(), "en");
-        load(new EmailConfig(), "en");
+        generateFreshFiles("en");
 
         assertComments(read("config/login.yml"), LOGIN_KEYS, "en");
         assertComments(read("config/email.yml"), EMAIL_KEYS, "en");
@@ -169,8 +163,7 @@ class LoginConfigCommentsTest {
     @Test
     @DisplayName("a fresh install under language: zh writes the Chinese comment above every key of both files")
     void freshInstallWritesChineseComments() throws IOException {
-        load(new LoginConfig(), "zh");
-        load(new EmailConfig(), "zh");
+        generateFreshFiles("zh");
 
         assertComments(read("config/login.yml"), LOGIN_KEYS, "zh");
         assertComments(read("config/email.yml"), EMAIL_KEYS, "zh");
@@ -179,14 +172,16 @@ class LoginConfigCommentsTest {
     @Test
     @DisplayName("The lockout comment explains address, account, pair, distinct accounts and the BOTH default")
     void lockoutTypeCommentStatesThePairAndAddressRules() {
-        String en = CatalogueText.text("en", "login_config_comment_security_lockout_type");
+        var key = messages.key("login.config.comment.security.lockout.type");
+        var plain = PlainTextComponentSerializer.plainText();
+        String en = plain.serialize(messages.render(key, Locale.ENGLISH));
         assertThat(en).contains("IP / UUID / BOTH").contains("default: BOTH")
                 .contains("IP counts and locks per address").contains("success does not clear")
                 .contains("UUID counts and locks per account").contains("account at one address")
                 .contains("different accounts").contains("whole address")
                 .contains("success clears only its own pair").contains("lockout-duration")
                 .doesNotContain("BOTH keeps both counts");
-        String zh = CatalogueText.text("zh", "login_config_comment_security_lockout_type");
+        String zh = plain.serialize(messages.render(key, Locale.SIMPLIFIED_CHINESE));
         assertThat(zh).contains("IP / UUID / BOTH").contains("默认 BOTH")
                 .contains("IP 按地址计数并封禁").contains("成功不会清除")
                 .contains("UUID 按账号计数并封禁").contains("同一地址的同一账号")
@@ -197,7 +192,7 @@ class LoginConfigCommentsTest {
     @Test
     @DisplayName("an upgrade: a login.yml written with the Chinese comments gets the English ones, its values stay, and a second start leaves it byte for byte")
     void upgradeSwitchesTheCommentsAndKeepsTheValues() throws IOException {
-        Files.createDirectories(file("config").toPath());
+        files.useLanguage("en");
         org.bukkit.configuration.file.YamlConfiguration old = new org.bukkit.configuration.file.YamlConfiguration();
         for (String[] key : LOGIN_KEYS) {
             String oldZh = "login_config_comment_security_lockout_type".equals(key[1])
@@ -213,7 +208,7 @@ class LoginConfigCommentsTest {
         old.save(file("config/login.yml"));
         assertThat(commentAbove(read("config/login.yml"), "security.lockout-type")).isEqualTo(OLD_LOCKOUT_TYPE_ZH);
 
-        LoginConfig first = load(new LoginConfig(), "en");
+        LoginConfig first = files.load(new LoginConfig());
 
         String afterFirst = read("config/login.yml");
         assertComments(afterFirst, LOGIN_KEYS, "en");
@@ -221,7 +216,7 @@ class LoginConfigCommentsTest {
         assertThat(first.getLockoutType()).isEqualTo("UUID");
         assertThat(first.getMinPasswordLength()).isEqualTo(8);
 
-        load(new LoginConfig(), "en");
+        files.load(new LoginConfig());
 
         assertThat(read("config/login.yml")).as("the second start").isEqualTo(afterFirst);
     }
