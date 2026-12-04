@@ -1,0 +1,8 @@
+name: LegacyAccountProbe
+version: '1'
+main: com.ultikits.plugins.login.probe.LegacyAccountProbe
+api-version: '26.3'
+depend: [UltiTools]
+commands:
+  legacyaccountread:
+    description: Read the synthetic legacy account fixture through UltiLogin's data operator.
