@@ -1,13 +1,14 @@
 package com.ultikits.plugins.login.commands;
 
-import com.ultikits.plugins.login.config.LoginConfig;
+import com.ultikits.plugins.login.config.ConfigTextDefaults;
 import com.ultikits.plugins.login.entity.AccountData;
 import com.ultikits.plugins.login.service.LoginService;
 import com.ultikits.ultitools.abstracts.command.BaseCommandExecutor;
 import com.ultikits.ultitools.annotations.command.*;
+import com.ultikits.ultitools.text.Arg;
+import net.kyori.adventure.text.Component;
 
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -28,7 +29,7 @@ import java.util.UUID;
 @CmdExecutor(
     alias = {"logadmin", "loginadmin"},
     permission = "ultilogin.admin",
-    description = "command_logadmin_description"
+    description = "login.command.logadmin.description"
 )
 public class LoginAdminCommand extends BaseCommandExecutor {
 
@@ -43,13 +44,10 @@ public class LoginAdminCommand extends BaseCommandExecutor {
      */
     @CmdMapping(format = "reset <player>")
     public void resetPassword(@CmdSender CommandSender sender, @CmdParam("player") String playerName) {
-        LoginConfig config = loginService.getConfig();
-        
         // Find account
         AccountData account = loginService.getAccountByName(playerName);
         if (account == null) {
-            String message = config.getAdminAccountNotFound().replace("{PLAYER}", playerName);
-            sender.sendMessage(ChatColor.translateAlternateColorCodes('&', message));
+            accountNotFound(sender, playerName);
             return;
         }
         
@@ -58,12 +56,10 @@ public class LoginAdminCommand extends BaseCommandExecutor {
         String newPassword = loginService.resetPassword(uuid);
         
         if (newPassword != null) {
-            String message = config.getAdminPasswordReset()
-                .replace("{PLAYER}", playerName)
-                .replace("{PASSWORD}", newPassword);
-            sender.sendMessage(ChatColor.translateAlternateColorCodes('&', message));
+            sender.sendMessage(loginService.text(sender, ConfigTextDefaults.ADMIN_PASSWORD_RESET,
+                    Arg.string("player", playerName), Arg.string("password", newPassword)));
         } else {
-            sender.sendMessage(ChatColor.RED + i18n("admin_reset_failed"));
+            sender.sendMessage(loginService.text(sender, "login.admin.reset_failed"));
         }
     }
     
@@ -76,32 +72,26 @@ public class LoginAdminCommand extends BaseCommandExecutor {
         @CmdParam("player") String playerName,
         @CmdParam("password") String password
     ) {
-        LoginConfig config = loginService.getConfig();
-        
         // Find account
         AccountData account = loginService.getAccountByName(playerName);
         if (account == null) {
-            String message = config.getAdminAccountNotFound().replace("{PLAYER}", playerName);
-            sender.sendMessage(ChatColor.translateAlternateColorCodes('&', message));
+            accountNotFound(sender, playerName);
             return;
         }
         
         // Validate password
         if (!loginService.isPasswordValid(password)) {
-            String error = loginService.getPasswordValidationError(password);
-            sender.sendMessage(ChatColor.translateAlternateColorCodes('&', error));
+            sender.sendMessage(loginService.getPasswordValidationError(sender, password));
             return;
         }
         
         // Reset password
         UUID uuid = UUID.fromString(account.getPlayerUuid());
         if (loginService.resetPassword(uuid, password)) {
-            String message = config.getAdminPasswordReset()
-                .replace("{PLAYER}", playerName)
-                .replace("{PASSWORD}", password);
-            sender.sendMessage(ChatColor.translateAlternateColorCodes('&', message));
+            sender.sendMessage(loginService.text(sender, ConfigTextDefaults.ADMIN_PASSWORD_RESET,
+                    Arg.string("player", playerName), Arg.string("password", password)));
         } else {
-            sender.sendMessage(ChatColor.RED + i18n("admin_reset_failed"));
+            sender.sendMessage(loginService.text(sender, "login.admin.reset_failed"));
         }
     }
     
@@ -110,32 +100,27 @@ public class LoginAdminCommand extends BaseCommandExecutor {
      */
     @CmdMapping(format = "forcelogin <player>")
     public void forceLogin(@CmdSender CommandSender sender, @CmdParam("player") String playerName) {
-        LoginConfig config = loginService.getConfig();
-        
         Player player = Bukkit.getPlayer(playerName);
         if (player == null || !player.isOnline()) {
-            String message = config.getAdminPlayerNotFound().replace("{PLAYER}", playerName);
-            sender.sendMessage(ChatColor.translateAlternateColorCodes('&', message));
+            sender.sendMessage(loginService.text(sender, ConfigTextDefaults.ADMIN_PLAYER_NOT_FOUND, Arg.string("player", playerName)));
             return;
         }
         
         if (!loginService.isRegistered(player.getUniqueId())) {
-            String message = config.getAdminAccountNotFound().replace("{PLAYER}", playerName);
-            sender.sendMessage(ChatColor.translateAlternateColorCodes('&', message));
+            accountNotFound(sender, playerName);
             return;
         }
         
         if (loginService.isLoggedIn(player.getUniqueId())) {
-            sender.sendMessage(ChatColor.YELLOW + i18n("admin_player_already_logged").replace("{PLAYER}", playerName));
+            sender.sendMessage(loginService.text(sender, "login.admin.player_already_logged", Arg.string("player", playerName)));
             return;
         }
         
         if (loginService.forceLogin(player)) {
-            String message = config.getAdminForceLogin().replace("{PLAYER}", playerName);
-            sender.sendMessage(ChatColor.translateAlternateColorCodes('&', message));
-            player.sendMessage(ChatColor.GREEN + i18n("admin_force_login_notify"));
+            sender.sendMessage(loginService.text(sender, ConfigTextDefaults.ADMIN_FORCE_LOGIN, Arg.string("player", playerName)));
+            player.sendMessage(loginService.text(player, "login.admin.force_login_notify"));
         } else {
-            sender.sendMessage(ChatColor.RED + i18n("admin_force_login_failed"));
+            sender.sendMessage(loginService.text(sender, "login.admin.force_login_failed"));
         }
     }
     
@@ -144,22 +129,18 @@ public class LoginAdminCommand extends BaseCommandExecutor {
      */
     @CmdMapping(format = "unregister <player>")
     public void unregister(@CmdSender CommandSender sender, @CmdParam("player") String playerName) {
-        LoginConfig config = loginService.getConfig();
-        
         // Find account
         AccountData account = loginService.getAccountByName(playerName);
         if (account == null) {
-            String message = config.getAdminAccountNotFound().replace("{PLAYER}", playerName);
-            sender.sendMessage(ChatColor.translateAlternateColorCodes('&', message));
+            accountNotFound(sender, playerName);
             return;
         }
         
         UUID uuid = UUID.fromString(account.getPlayerUuid());
         if (loginService.unregister(uuid)) {
-            String message = config.getAdminUnregister().replace("{PLAYER}", playerName);
-            sender.sendMessage(ChatColor.translateAlternateColorCodes('&', message));
+            sender.sendMessage(loginService.text(sender, ConfigTextDefaults.ADMIN_UNREGISTER, Arg.string("player", playerName)));
         } else {
-            sender.sendMessage(ChatColor.RED + i18n("admin_unregister_failed"));
+            sender.sendMessage(loginService.text(sender, "login.admin.unregister_failed"));
         }
     }
     
@@ -168,33 +149,30 @@ public class LoginAdminCommand extends BaseCommandExecutor {
      */
     @CmdMapping(format = "info <player>")
     public void showInfo(@CmdSender CommandSender sender, @CmdParam("player") String playerName) {
-        LoginConfig config = loginService.getConfig();
-        
         // Find account
         AccountData account = loginService.getAccountByName(playerName);
         if (account == null) {
-            String message = config.getAdminAccountNotFound().replace("{PLAYER}", playerName);
-            sender.sendMessage(ChatColor.translateAlternateColorCodes('&', message));
+            accountNotFound(sender, playerName);
             return;
         }
         
-        sender.sendMessage(ChatColor.GOLD + i18n("info_header"));
-        sender.sendMessage(field(i18n("info_player_name"), account.getPlayerName()));
-        sender.sendMessage(field(i18n("info_uuid"), account.getPlayerUuid()));
-        sender.sendMessage(field(i18n("info_register_ip"), account.getRegisterIp()));
-        sender.sendMessage(field(i18n("info_last_ip"), account.getLastIp()));
-        sender.sendMessage(field(i18n("info_login_count"), account.getLoginCount()));
-        sender.sendMessage(field(i18n("info_email"),
-            account.getEmail() != null ? account.getEmail() : loginService.i18n("info_email_not_bound")));
-        sender.sendMessage(field(i18n("info_email_verified"),
-            account.isEmailVerified() ? loginService.i18n("info_verified") : loginService.i18n("info_not_verified")));
+        sender.sendMessage(loginService.text(sender, "login.info.header"));
+        field(sender, "login.info.player_name", account.getPlayerName());
+        field(sender, "login.info.uuid", account.getPlayerUuid());
+        field(sender, "login.info.register_ip", account.getRegisterIp());
+        field(sender, "login.info.last_ip", account.getLastIp());
+        field(sender, "login.info.login_count", account.getLoginCount());
+        Component email = account.getEmail() == null
+                ? loginService.text(sender, "login.info.email_not_bound") : Component.text(account.getEmail());
+        sender.sendMessage(loginService.text(sender, "login.info.email", Arg.component("value", email)));
+        Component verification = loginService.text(sender, account.isEmailVerified()
+                ? "login.info.verified" : "login.info.not_verified");
+        sender.sendMessage(loginService.text(sender, "login.info.email_verified", Arg.component("value", verification)));
         
         // Format timestamps
         java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
-        sender.sendMessage(field(i18n("info_register_time"),
-            sdf.format(new java.util.Date(account.getRegisterTime()))));
-        sender.sendMessage(field(i18n("info_last_login"),
-            sdf.format(new java.util.Date(account.getLastLogin()))));
+        field(sender, "login.info.register_time", sdf.format(new java.util.Date(account.getRegisterTime())));
+        field(sender, "login.info.last_login", sdf.format(new java.util.Date(account.getLastLogin())));
     }
     
     @CmdMapping(format = "")
@@ -204,25 +182,18 @@ public class LoginAdminCommand extends BaseCommandExecutor {
     
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(ChatColor.GOLD + i18n("help_admin_header"));
-        sender.sendMessage(usage(i18n("help_admin_reset")));
-        sender.sendMessage(usage(i18n("help_admin_forcelogin")));
-        sender.sendMessage(usage(i18n("help_admin_unregister")));
-        sender.sendMessage(usage(i18n("help_admin_info")));
+        sender.sendMessage(loginService.text(sender, "login.help.admin_header"));
+        sender.sendMessage(loginService.text(sender, "login.help.admin_reset"));
+        sender.sendMessage(loginService.text(sender, "login.help.admin_forcelogin"));
+        sender.sendMessage(loginService.text(sender, "login.help.admin_unregister"));
+        sender.sendMessage(loginService.text(sender, "login.help.admin_info"));
     }
 
-    /** One usage line, coloured as every sibling command's help is ({@link HelpLines#usage}). */
-    private static String usage(String line) {
-        return HelpLines.usage(line);
+    private void field(CommandSender sender, String key, Object value) {
+        sender.sendMessage(loginService.text(sender, key, Arg.string("value", String.valueOf(value))));
     }
 
-    /** One line of the info block: {@code label}, then {@code value}. */
-    private static String field(String label, Object value) {
-        return ChatColor.YELLOW + label + ChatColor.WHITE + value;
-    }
-
-    /** This module's language-file text for {@code key}, through the service this command holds. */
-    private String i18n(String key) {
-        return loginService.i18n(key);
+    private void accountNotFound(CommandSender sender, String playerName) {
+        sender.sendMessage(loginService.text(sender, ConfigTextDefaults.ADMIN_ACCOUNT_NOT_FOUND, Arg.string("player", playerName)));
     }
 }

@@ -1,9 +1,10 @@
 package com.ultikits.plugins.login.service;
 
+import com.ultikits.plugins.login.UltiLogin;
 import com.ultikits.plugins.login.UltiLoginTestHelper;
 import com.ultikits.plugins.login.config.LoginConfig;
 import com.ultikits.plugins.login.entity.AccountData;
-import com.ultikits.plugins.login.i18n.CatalogueText;
+import com.ultikits.plugins.login.util.LoginText;
 import com.ultikits.plugins.login.service.PlayerLinkPort.CompletionResult;
 import com.ultikits.plugins.login.service.PlayerLinkPort.LinkCompletion;
 import com.ultikits.plugins.login.service.PlayerLinkPort.LinkCreation;
@@ -12,14 +13,20 @@ import com.ultikits.plugins.login.service.PlayerLinkPort.LinkExpiry;
 import com.ultikits.plugins.login.service.PlayerLinkPort.LinkProof;
 import com.ultikits.ultitools.interfaces.DataOperator;
 import com.ultikits.ultitools.interfaces.Query;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.scheduling.Scheduler;
+import com.ultikits.ultitools.scheduling.TaskContext;
+import com.ultikits.ultitools.scheduling.TaskHandle;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 
-import org.bukkit.ChatColor;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Server;
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.Plugin;
-import org.bukkit.scheduler.BukkitScheduler;
-import org.bukkit.scheduler.BukkitTask;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -29,12 +36,15 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.scheduler.paper.FoliaEntityScheduler;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -69,11 +79,14 @@ import static org.mockito.Mockito.when;
  * in a main-thread task, which this test queues and runs explicitly ({@link #runMainThread()}).
  */
 @DisplayName("LoginService player-link completion and expiry events")
+@UltiToolsTest(UltiLogin.class)
 class PlayerLinkEventsTest {
 
     private static final String LINK_URL = "https://panel.example/link/";
 
     private LoginService service;
+    @Autowired private LoginService liveService;
+    @Autowired private Messages messages;
     private LoginConfig config;
     @SuppressWarnings("unchecked")
     private final DataOperator<AccountData> dataOperator = mock(DataOperator.class);
@@ -81,12 +94,13 @@ class PlayerLinkEventsTest {
     private final Query<AccountData> mockQuery = mock(Query.class);
 
     private Server server;
+    private ServerMock realServer;
     private Player player;
     private UUID playerUuid;
     private final long[] now = {1_000_000_000L};
     private FakePort port;
     private final LinkedBlockingQueue<Runnable> mainThread = new LinkedBlockingQueue<>();
-    private BukkitScheduler scheduler;
+    private TaskContext publicationQueue;
 
     /** A fake player-link API: answers every create with a link and keeps the handler the service installs. */
     private final class FakePort implements PlayerLinkPort {
@@ -124,8 +138,10 @@ class PlayerLinkEventsTest {
     }
 
     @BeforeEach
-    void setUp() throws Exception {
-        server = UltiLoginTestHelper.bootstrapLiveServer();
+    void setUp(ServerMock realServer) throws Exception {
+        this.realServer = realServer;
+        server = spy(realServer);
+        UltiLoginTestHelper.setFixtureField(Bukkit.class, null, "server", server);
         UltiLoginTestHelper.setUp();
 
         config = UltiLoginTestHelper.createDefaultConfig();
@@ -143,6 +159,15 @@ class PlayerLinkEventsTest {
         when(mockQuery.limit(anyInt())).thenReturn(mockQuery);
 
         service = new LoginService(UltiLoginTestHelper.getMockPlugin(), config);
+        UltiLoginTestHelper.setFixtureField(LoginService.class, service, "messages", messages);
+        Scheduler scheduler = mock(Scheduler.class);
+        publicationQueue = mock(TaskContext.class);
+        when(scheduler.global()).thenReturn(publicationQueue);
+        when(publicationQueue.run(any())).thenAnswer(call -> {
+            mainThread.add(call.getArgument(0));
+            return mock(TaskHandle.class);
+        });
+        UltiLoginTestHelper.setFixtureField(LoginService.class, service, "scheduler", scheduler);
         service.setClock(() -> now[0]);
         port = new FakePort();
         service.setPlayerLinkPort(port);
@@ -150,22 +175,20 @@ class PlayerLinkEventsTest {
 
         playerUuid = UUID.randomUUID();
         player = UltiLoginTestHelper.createMockPlayer("TestPlayer", playerUuid);
+        when(player.locale()).thenReturn(Locale.SIMPLIFIED_CHINESE);
+        when(player.isValid()).thenReturn(true);
+        when(player.getScheduler()).thenReturn(new FoliaEntityScheduler(realServer.getScheduler(), player));
+        when(scheduler.entity(any())).thenAnswer(call -> liveService.scheduler().entity(call.getArgument(0)));
         when(player.getLocation()).thenReturn(new Location(null, 0, 64, 0));
         doReturn(player).when(server).getPlayer(playerUuid);
         setAccount("hash", "salt");
 
-        scheduler = spy(server.getScheduler());
-        doAnswer(invocation -> {
-            mainThread.add(invocation.getArgument(1));
-            return mock(BukkitTask.class);
-        }).when(scheduler).runTask(any(Plugin.class), any(Runnable.class));
-        doReturn(scheduler).when(server).getScheduler();
     }
 
     @AfterEach
     void tearDown() throws Exception {
         UltiLoginTestHelper.tearDown();
-        UltiLoginTestHelper.tearDownLiveServer();
+        UltiLoginTestHelper.setFixtureField(Bukkit.class, null, "server", realServer);
     }
 
     // ==================== fixture helpers ====================
@@ -257,10 +280,11 @@ class PlayerLinkEventsTest {
         service.checkTimeouts();
         advance(4);
         service.checkTimeouts();
-        verify(player, never()).kickPlayer(anyString());
+        verify(player, never()).kick(any(Component.class));
         advance(2);
         service.checkTimeouts();
-        verify(player, times(1)).kickPlayer(anyString());
+        Component timeout = messages.render(messages.key("login.auth.timeout_kick"), player.locale());
+        verify(player).kick(timeout);
     }
 
     /** Join, wait 55 s of the 60 s timeout, open a link and let 100 s pass while it is pending. */
@@ -297,8 +321,11 @@ class PlayerLinkEventsTest {
 
     /** The player saw {@code key}'s text exactly {@code count} times. */
     private void assertMessage(String key, int count) {
-        String text = ChatColor.translateAlternateColorCodes('&', CatalogueText.text("zh", key));
-        verify(player, times(count)).sendMessage(text);
+        verify(player, times(count)).sendMessage(text("login.panel." + key.substring("panel_".length())));
+    }
+
+    private Component text(String key) {
+        return messages.render(messages.key(key), Locale.SIMPLIFIED_CHINESE);
     }
 
     /** Complete the create while its waiting worker cannot enter the publication lock. */
@@ -420,7 +447,7 @@ class PlayerLinkEventsTest {
 
     @Test
     void unschedulablePublicationEndsTheRequest() {
-        doThrow(new IllegalStateException("disabled")).when(scheduler).runTask(any(Plugin.class), any(Runnable.class));
+        doThrow(new IllegalStateException("disabled")).when(publicationQueue).run(any());
         assertThat(service.requestPanelLink(player).isSuccess()).isFalse();
         assertThat(service.hasPendingPanelRequest(playerUuid)).isFalse();
     }
@@ -505,7 +532,8 @@ class PlayerLinkEventsTest {
 
         service.registerPlayerLinkHandler();
 
-        verify(UltiLoginTestHelper.getMockLogger()).warn(CatalogueText.text("zh", "log_panel_link_handler_unavailable"));
+        verify(UltiLoginTestHelper.getMockLogger()).warn(LoginText.serverPlain(messages,
+                "login.log.panel_link_handler_unavailable"));
     }
 
     // ==================== tracer: a linked web account logs the waiting player in ====================
@@ -643,7 +671,7 @@ class PlayerLinkEventsTest {
 
             verify(dataOperator, never()).insert(any(AccountData.class));
             assertThat(service.isLoggedIn(playerUuid)).isFalse();
-            verify(player).sendMessage(ChatColor.RED + CatalogueText.text("zh", "ip_limit_reached"));
+            verify(player).sendMessage(text("login.auth.ip_limit_reached"));
             assertCountdownResumedWithTheTimeLeft();
         }
 
@@ -660,8 +688,8 @@ class PlayerLinkEventsTest {
             assertThat(service.isLoggedIn(playerUuid)).isFalse();
             assertMessage("panel_account_create_failed", 1);
             verify(UltiLoginTestHelper.getMockLogger()).error(
-                    CatalogueText.text("zh", "log_web_account_create_failed")
-                            .replace("{PLAYER}", "TestPlayer").replace("{ERROR}", "database unavailable"));
+                    LoginText.serverPlain(messages, "login.log.web_account_create_failed",
+                            Arg.string("player", "TestPlayer"), Arg.string("error", "database unavailable")));
             assertCountdownResumedWithTheTimeLeft();
         }
 
@@ -707,8 +735,9 @@ class PlayerLinkEventsTest {
                     .isEqualTo(CompletionResult.NOT_REQUESTED);
 
             assertThat(service.isLoggedIn(playerUuid)).isTrue();
-            verify(UltiLoginTestHelper.getMockLogger()).error(CatalogueText.text("zh",
-                    "log_account_update_after_panel_failed") + ": " + CatalogueText.text("zh", "log_account_row_gone"));
+            verify(UltiLoginTestHelper.getMockLogger()).error(LoginText.serverPlain(messages,
+                    "login.log.account_update_after_panel_failed") + ": "
+                    + LoginText.serverPlain(messages, "login.log.account_row_gone"));
         }
     }
 
@@ -733,7 +762,7 @@ class PlayerLinkEventsTest {
 
             verify(dataOperator, times(1)).insert(any(AccountData.class));
             assertThat(service.isLoggedIn(playerUuid)).isFalse();
-            verify(player, never()).sendMessage(anyString());
+            verify(player, never()).sendMessage(any(Component.class));
         }
 
         @Test
@@ -812,7 +841,7 @@ class PlayerLinkEventsTest {
                     .isEqualTo(CompletionResult.CREATED);
             assertThat(inserted().getRegisterIp()).isEmpty();
             assertThat(inserted().getLastIp()).isEmpty();
-            verify(player, never()).sendMessage(anyString());
+            verify(player, never()).sendMessage(any(Component.class));
         }
 
         @Test
@@ -928,7 +957,7 @@ class PlayerLinkEventsTest {
 
             verify(dataOperator, never()).insert(any(AccountData.class));
             assertThat(service.isLoggedIn(playerUuid)).isFalse();
-            verify(player, times(1)).sendMessage(ChatColor.RED + CatalogueText.text("zh", "ip_limit_reached"));
+            verify(player).sendMessage(text("login.auth.ip_limit_reached"));
             assertMessage("panel_late_completion", 0);
         }
 
@@ -947,7 +976,7 @@ class PlayerLinkEventsTest {
             assertThat(deliver(event)).as("a recorded result is answered again without side effects")
                     .isEqualTo(CompletionResult.REGISTRATION_REJECTED);
 
-            verify(player, times(1)).sendMessage(ChatColor.RED + CatalogueText.text("zh", "ip_limit_reached"));
+            verify(player).sendMessage(text("login.auth.ip_limit_reached"));
             assertMessage("panel_late_completion", 0);
         }
 
@@ -1119,7 +1148,7 @@ class PlayerLinkEventsTest {
 
             assertThat(deliver(completion("C1", link, LinkProof.WEB_REGISTRATION, true)))
                     .isEqualTo(CompletionResult.CREATED);
-            verify(player, never()).sendMessage(anyString());
+            verify(player, never()).sendMessage(any(Component.class));
         }
 
         @Test
@@ -1129,7 +1158,7 @@ class PlayerLinkEventsTest {
 
             assertThat(deliver(completion("C1", "gone", LinkProof.LINKED_WEB_ACCOUNT, false)))
                     .isEqualTo(CompletionResult.NOT_REQUESTED);
-            verify(player, never()).sendMessage(anyString());
+            verify(player, never()).sendMessage(any(Component.class));
         }
 
         @Test
@@ -1201,19 +1230,18 @@ class PlayerLinkEventsTest {
         @Test
         @DisplayName("DENIED sends the neutral declined text before the countdown resume line")
         void deniedSendsDeclinedBeforeResume() {
-            when(UltiLoginTestHelper.getMockPlugin().i18n(anyString()))
-                    .thenAnswer(invocation -> CatalogueText.text("en", invocation.getArgument(0)));
+            when(player.locale()).thenReturn(Locale.US);
             String link = joinAndOpenLinkLate();
             clearInvocations(player);
 
             port.handler.onExpired(new LinkExpiry(link, playerUuid, LinkExpiry.Reason.DENIED));
             runMainThread();
 
-            ArgumentCaptor<String> messages = ArgumentCaptor.forClass(String.class);
-            verify(player, times(2)).sendMessage(messages.capture());
-            assertThat(messages.getAllValues()).containsExactly(
-                    ChatColor.RED + "The web panel sign-in was declined. Run /panel again for a new link.",
-                    ChatColor.YELLOW + "Your login countdown has resumed. Log in before it runs out.");
+            ArgumentCaptor<Component> delivered = ArgumentCaptor.forClass(Component.class);
+            verify(player, times(2)).sendMessage(delivered.capture());
+            assertThat(delivered.getAllValues()).containsExactly(
+                    Component.text("The web panel sign-in was declined. Run /panel again for a new link.", NamedTextColor.RED),
+                    Component.text("Your login countdown has resumed. Log in before it runs out.", NamedTextColor.YELLOW));
             assertThat(service.hasPendingPanelRequest(playerUuid)).isFalse();
             assertCountdownResumedWithTheTimeLeft();
         }
@@ -1253,7 +1281,7 @@ class PlayerLinkEventsTest {
     @Test
     @DisplayName("a completion that cannot be scheduled (the plugin is disabling) fails its future, so no result is sent")
     void unschedulableCompletionFails() {
-        doThrow(new IllegalStateException("disabled")).when(scheduler).runTask(any(Plugin.class), any(Runnable.class));
+        doThrow(new IllegalStateException("disabled")).when(publicationQueue).run(any());
 
         assertThat(port.handler.onCompleted(completion("C1", "L1", LinkProof.LINKED_WEB_ACCOUNT, false)))
                 .isCompletedExceptionally();
@@ -1284,10 +1312,8 @@ class PlayerLinkEventsTest {
 
         private void assertSignedInThenHint() {
             InOrder order = inOrder(player);
-            order.verify(player).sendMessage(
-                    ChatColor.translateAlternateColorCodes('&', CatalogueText.text("zh", "panel_signed_in")));
-            order.verify(player).sendMessage(
-                    ChatColor.translateAlternateColorCodes('&', CatalogueText.text("zh", "panel_backup_password_hint")));
+            order.verify(player).sendMessage(text("login.panel.signed_in"));
+            order.verify(player).sendMessage(text("login.panel.backup_password_hint"));
         }
 
         @Test

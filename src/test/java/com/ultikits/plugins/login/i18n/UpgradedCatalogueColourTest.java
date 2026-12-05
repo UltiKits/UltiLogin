@@ -1,98 +1,70 @@
 package com.ultikits.plugins.login.i18n;
 
-import com.ultikits.plugins.login.UltiLoginTestHelper;
-import com.ultikits.plugins.login.commands.LoginAdminCommand;
+import com.ultikits.plugins.login.UltiLogin;
 import com.ultikits.plugins.login.service.LoginService;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
-import com.ultikits.ultitools.entities.Language;
-
-import org.bukkit.ChatColor;
-import org.bukkit.command.CommandSender;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
-/**
- * An install upgraded from an earlier version keeps the language file it extracted then, and the
- * framework reads that file first, falling back to the jar only for a key it lacks. The earlier file
- * held these keys already, with the same words and no colour codes, because no code read them. The
- * lines must still show in their colour: the colour is the module's, the words the language file's
- * (UltiKits/UltiLogin#20).
- * <p>
- * The values below are the ones the previous release shipped in {@code lang/zh.json}.
- */
-@DisplayName("An earlier extracted language file still renders every line in its colour (UltiKits/UltiLogin#20)")
+@UltiToolsTest(UltiLogin.class)
 class UpgradedCatalogueColourTest {
-
-    private static final Map<String, String> PREVIOUS_ZH = new HashMap<>();
-
-    static {
-        PREVIOUS_ZH.put("login_success", "登录成功！欢迎回来！");
-        PREVIOUS_ZH.put("account_locked", "登录失败次数过多！请在 {TIME} 秒后重试。");
-        PREVIOUS_ZH.put("gui_enter_password", "请输入密码");
-        PREVIOUS_ZH.put("admin_account_not_found", "玩家 {PLAYER} 尚未注册");
-        PREVIOUS_ZH.put("help_admin_header", "===== UltiLogin 管理命令 =====");
-        PREVIOUS_ZH.put("help_admin_reset", "/logadmin reset <玩家> [密码] - 重置玩家密码");
-        PREVIOUS_ZH.put("help_admin_forcelogin", "/logadmin forcelogin <玩家> - 强制登录玩家");
-        PREVIOUS_ZH.put("help_admin_unregister", "/logadmin unregister <玩家> - 删除玩家账号");
-        PREVIOUS_ZH.put("help_admin_info", "/logadmin info <玩家> - 查看玩家账号信息");
-    }
-
-    private final Language previous = new Language(PREVIOUS_ZH);
-
-    @BeforeEach
-    void setUp() throws Exception {
-        UltiLoginTestHelper.setUp();
-    }
-
-    @AfterEach
-    void tearDown() throws Exception {
-        UltiLoginTestHelper.tearDown();
-    }
+    @Autowired private UltiLogin module;
+    @Autowired private LoginService service;
+    @Autowired private Messages messages;
 
     @Test
-    @DisplayName("/logadmin help shows the earlier file's words with the command in yellow and its description in white")
-    void adminHelp() {
-        LoginService service = mock(LoginService.class);
-        UltiToolsPlugin plugin = mock(UltiToolsPlugin.class);
-        when(plugin.i18n(anyString())).thenAnswer(inv -> previous.getLocalizedText(inv.getArgument(0)));
-        speakPrevious(service);
-        CommandSender sender = mock(CommandSender.class);
-
-        new LoginAdminCommand(service).help(sender);
-
-        ArgumentCaptor<String> lines = ArgumentCaptor.forClass(String.class);
-        verify(sender, atLeastOnce()).sendMessage(lines.capture());
-        assertThat(lines.getAllValues()).containsExactly(
-                ChatColor.GOLD + "===== UltiLogin 管理命令 =====",
-                ChatColor.YELLOW + "/logadmin reset <玩家> [密码]" + ChatColor.WHITE + " - 重置玩家密码",
-                ChatColor.YELLOW + "/logadmin forcelogin <玩家>" + ChatColor.WHITE + " - 强制登录玩家",
-                ChatColor.YELLOW + "/logadmin unregister <玩家>" + ChatColor.WHITE + " - 删除玩家账号",
-                ChatColor.YELLOW + "/logadmin info <玩家>" + ChatColor.WHITE + " - 查看玩家账号信息");
+    void manualOverrideAndPackagedHelpRetainOperatorSelectedStyles(ServerMock server) throws IOException {
+        var override = Path.of(module.getResourceFolderPath(), "messages", "zh.yml");
+        Files.createDirectories(override.getParent());
+        byte[] previous = Files.exists(override) ? Files.readAllBytes(override) : null;
+        Files.writeString(override, "login.help.admin_header: '<dark_aqua>===== 自定义管理命令 ====='\n");
+        try {
+            module.reloadSelf();
+            var player = server.addPlayer("TranslatedHelp");
+            player.setLocale(Locale.SIMPLIFIED_CHINESE);
+            player.setOp(true);
+            assertThat(service.register(player, "TranslationProbe7")).isTrue();
+            assertHelp(server, player);
+        } finally {
+            if (previous == null) {
+                Files.deleteIfExists(override);
+            } else {
+                Files.write(override, previous);
+            }
+            module.reloadSelf();
+        }
     }
 
-    /** The service's {@code i18n}, answering from the earlier file, when the service has one. */
-    private void speakPrevious(LoginService service) {
-        try {
-            java.lang.reflect.Method i18n = LoginService.class.getMethod("i18n", String.class);
-            org.mockito.Mockito.lenient().when(i18n.invoke(service, anyString()))
-                    .thenAnswer(inv -> previous.getLocalizedText(inv.getArgument(0)));
-        } catch (NoSuchMethodException e) {
-            // before the language sweep the service had no pass-through; the command's text was fixed
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
+    private void assertHelp(ServerMock server, PlayerMock player) {
+        while (player.nextComponentMessage() != null) {
+            continue;
         }
+        server.dispatchCommand(player, "logadmin");
+        var legacy = LegacyComponentSerializer.legacyAmpersand();
+        assertThat(legacy.serialize(player.nextComponentMessage())).isEqualTo("&3===== 自定义管理命令 =====");
+        var expected = List.of("&e/logadmin reset <玩家> [密码]&f - 重置玩家密码",
+                "&e/logadmin forcelogin <玩家>&f - 强制登录玩家",
+                "&e/logadmin unregister <玩家>&f - 删除玩家账号",
+                "&e/logadmin info <玩家>&f - 查看玩家账号信息");
+        for (String line : expected) {
+            assertThat(legacy.serialize(player.nextComponentMessage())).isEqualTo(line);
+        }
+        server.dispatchCommand(player, "loginadmin info NobodyPresent");
+        new MessageAssertions(messages).assertMessage(player, messages.key("login.admin.account_not_found"),
+                Arg.string("player", "NobodyPresent"));
     }
 }

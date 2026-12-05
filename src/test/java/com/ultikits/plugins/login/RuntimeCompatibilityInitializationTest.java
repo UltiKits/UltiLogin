@@ -143,9 +143,11 @@ class RuntimeCompatibilityInitializationTest {
         }
         // Positive controls: check the real compiled product, not a source grep or an error-stub JAR.
         assertThat(graph.entrySet().stream().filter(e -> e.getValue().affected).map(Map.Entry::getKey))
-                .hasSize(3).anyMatch(key -> key.contains("RegisterGUIPage"))
-                .anyMatch(key -> key.contains("LoginProtectionListener"))
-                .anyMatch(key -> key.contains("LoginService"));
+                .containsExactlyInAnyOrder(
+                        "com/ultikits/plugins/login/gui/CredentialGuiPage.isViewing(Lcom/ultikits/plugins/login/gui/CredentialGuiPage$Window;)Z",
+                        "com/ultikits/plugins/login/gui/CredentialGuiListener.onClick(Lorg/bukkit/event/inventory/InventoryClickEvent;)V",
+                        "com/ultikits/plugins/login/listener/LoginProtectionListener.onInventoryClick(Lorg/bukkit/event/inventory/InventoryClickEvent;)V",
+                        "com/ultikits/plugins/login/service/LoginService.closeCredentialGuiIfOpen(Lorg/bukkit/entity/Player;)V");
         ArrayDeque<String> pending = new ArrayDeque<>();
         graph.forEach((name, node) -> { if (node.root) { pending.add(name); } });
         assertThat(pending).anyMatch(key -> key.contains("LoginService.<init>"))

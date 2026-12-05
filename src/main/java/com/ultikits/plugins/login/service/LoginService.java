@@ -1,28 +1,35 @@
 package com.ultikits.plugins.login.service;
 
+import com.ultikits.plugins.login.config.ConfigTextDefaults;
 import com.ultikits.plugins.login.config.LoginConfig;
 import com.ultikits.plugins.login.entity.AccountData;
+import com.ultikits.plugins.login.gui.CredentialGuiPage;
 import com.ultikits.plugins.login.gui.LoginGUIPage;
 import com.ultikits.plugins.login.gui.RegisterGUIPage;
 import com.ultikits.plugins.login.listener.LoginProtectionListener;
+import com.ultikits.plugins.login.util.LoginText;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.PreDestroy;
 import com.ultikits.ultitools.annotations.Scheduled;
 import com.ultikits.ultitools.interfaces.DataOperator;
+import com.ultikits.ultitools.scheduling.Scheduler;
+import com.ultikits.ultitools.scheduling.TaskHandle;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.text.Component;
 
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.Location;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
-import org.bukkit.scheduler.BukkitTask;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -51,6 +58,12 @@ public class LoginService {
     private final LoginConfig config;
     private final DataOperator<AccountData> dataOperator;
     private final Plugin bukkitPlugin;
+
+    @Autowired
+    private Scheduler scheduler;
+
+    @Autowired
+    private Messages messages;
 
     // Track logged in players
     private final Map<UUID, Boolean> loggedInPlayers = new ConcurrentHashMap<>();
@@ -163,7 +176,7 @@ public class LoginService {
     // leave the queued reopen live, so it opened a second credential GUI over the one the reset's
     // own prompt had just opened, whose own onClose then queued another reopen -- replacing the GUI
     // every 10 ticks indefinitely.
-    private final Map<UUID, BukkitTask> pendingCredentialGuiReopenTasks = new ConcurrentHashMap<>();
+    private final Map<UUID, TaskHandle> pendingCredentialGuiReopenTasks = new ConcurrentHashMap<>();
 
     // /panel creates its link only through the framework's player-link API (see PlayerLinkPort); tests
     // replace it with a fake.
@@ -248,15 +261,20 @@ public class LoginService {
         this.playerLinkPort = new FrameworkPlayerLinkPort(plugin);
     }
 
-    /**
-     * This module's language-file text for {@code key}, in the server's language. The commands reach
-     * the language file through the service they already hold (UltiKits/UltiLogin#20).
-     *
-     * @param key the language-file key
-     * @return the text for the key
-     */
-    public String i18n(String key) {
-        return plugin.i18n(key);
+    public Component text(Audience recipient, String key, Arg... args) {
+        return messages.render(messages.key(key), recipient, args);
+    }
+
+    public Component text(Audience recipient, ConfigTextDefaults setting, Arg... args) {
+        return setting.render(config, messages, recipient, args);
+    }
+
+    public String logText(String key, Arg... args) {
+        return LoginText.serverPlain(messages, key, args);
+    }
+
+    public Scheduler scheduler() {
+        return scheduler;
     }
 
     /**
@@ -297,7 +315,7 @@ public class LoginService {
      */
     public void registerPlayerLinkHandler() {
         if (!playerLinkPort.registerHandler(linkEventHandler)) {
-            plugin.getLogger().warn(i18n("log_panel_link_handler_unavailable"));
+            plugin.getLogger().warn(logText("login.log.panel_link_handler_unavailable"));
         }
     }
 
@@ -309,7 +327,7 @@ public class LoginService {
     public void shutdown() {
         playerLinkPort.unregisterHandler();
         // Cancel all queued credential-GUI reopen tasks.
-        for (BukkitTask task : pendingCredentialGuiReopenTasks.values()) {
+        for (TaskHandle task : pendingCredentialGuiReopenTasks.values()) {
             task.cancel();
         }
         pendingCredentialGuiReopenTasks.clear();
@@ -525,21 +543,18 @@ public class LoginService {
     /**
      * Get password validation error message.
      */
-    public String getPasswordValidationError(String password) {
+    public Component getPasswordValidationError(Audience recipient, String password) {
         if (config.isGuiModeEnabled()) {
-            return config.getGuiPasswordInvalid()
-                .replace("{LENGTH}", String.valueOf(config.getGuiPasswordLength()));
+            return text(recipient, ConfigTextDefaults.GUI_PASSWORD_INVALID, Arg.number("length", config.getGuiPasswordLength()));
         } else {
             if (password.length() < config.getMinPasswordLength()) {
-                return config.getPasswordTooShort()
-                    .replace("{MIN}", String.valueOf(config.getMinPasswordLength()));
+                return text(recipient, ConfigTextDefaults.PASSWORD_TOO_SHORT, Arg.number("min", config.getMinPasswordLength()));
             }
             if (password.length() > config.getMaxPasswordLength()) {
-                return config.getPasswordTooLong()
-                    .replace("{MAX}", String.valueOf(config.getMaxPasswordLength()));
+                return text(recipient, ConfigTextDefaults.PASSWORD_TOO_LONG, Arg.number("max", config.getMaxPasswordLength()));
             }
         }
-        return "";
+        return Component.empty();
     }
     
     /**
@@ -559,7 +574,7 @@ public class LoginService {
         if (config.getMaxRegisterPerIp() > 0) {
             int count = countRegistrationsByIp(ip);
             if (count >= config.getMaxRegisterPerIp()) {
-                player.sendMessage(ChatColor.RED + i18n("ip_limit_reached"));
+                player.sendMessage(text(player, "login.auth.ip_limit_reached"));
                 return false;
             }
         }
@@ -616,20 +631,19 @@ public class LoginService {
         // Check if locked
         if (isLocked(player)) {
             long remaining = getRemainingLockoutTime(player);
-            return new LoginResult(false, config.getAccountLocked()
-                .replace("{TIME}", String.valueOf(remaining)));
+            return new LoginResult(false, text(player, ConfigTextDefaults.ACCOUNT_LOCKED, Arg.number("time", remaining)));
         }
         
         AccountData account = getAccount(player.getUniqueId());
         if (account == null) {
-            return new LoginResult(false, config.getNotRegistered());
+            return new LoginResult(false, text(player, ConfigTextDefaults.NOT_REGISTERED));
         }
 
         // An account created on the web has no game password. Refuse before any hash comparison, so
         // no password can ever match it (fails closed), and do not count it as a wrong password: the
         // player is told to use /panel and then /setpassword (contract section 13).
         if (isEmptyHash(account.getPasswordHash())) {
-            return new LoginResult(false, i18n("login_no_game_password_backup"));
+            return new LoginResult(false, text(player, "login.auth.login_no_game_password_backup"));
         }
         
         // Verify password
@@ -642,15 +656,13 @@ public class LoginService {
             // before this attempt was refused above,
             // before any password check, so the lock here is new and lasts lockout-duration.
             if (isLocked(player)) {
-                return new LoginResult(false, config.getAccountLocked()
-                    .replace("{TIME}", String.valueOf(config.getLockoutDuration())));
+                return new LoginResult(false, text(player, ConfigTextDefaults.ACCOUNT_LOCKED, Arg.number("time", config.getLockoutDuration())));
             }
             int remaining = getRemainingAttempts(player);
             if (remaining > 0) {
-                return new LoginResult(false, config.getAttemptsRemaining()
-                    .replace("{COUNT}", String.valueOf(remaining)));
+                return new LoginResult(false, text(player, ConfigTextDefaults.ATTEMPTS_REMAINING, Arg.number("count", remaining)));
             }
-            return new LoginResult(false, i18n("wrong_password"));
+            return new LoginResult(false, text(player, "login.auth.wrong_password"));
         }
         
         // Update last login
@@ -660,7 +672,7 @@ public class LoginService {
         account.setLoginCount(account.getLoginCount() + 1);
         account.setFailedAttempts(0);
         AccountWrites.update(dataOperator, plugin.getLogger(), account,
-                i18n("log_account_update_failed"), i18n("log_account_row_gone"));
+                logText("login.log.account_update_failed"), logText("login.log.account_row_gone"));
         
         // Create session
         if (config.isSessionEnabled()) {
@@ -668,7 +680,7 @@ public class LoginService {
         }
         
         completeLogin(player);
-        return new LoginResult(true, config.getLoginSuccess());
+        return new LoginResult(true, text(player, ConfigTextDefaults.LOGIN_SUCCESS));
     }
     
     /**
@@ -898,7 +910,7 @@ public class LoginService {
      * @param player the online player to apply the protections to
      */
     private void applyNoSessionProtections(Player player) {
-        LoginProtectionListener.dispatchOnMainThread(player, plugin, bukkitPlugin, () -> {
+        LoginProtectionListener.dispatchOnMainThread(player, plugin, bukkitPlugin, this, () -> {
             if (!player.isOnline()) {
                 return;
             }
@@ -990,7 +1002,7 @@ public class LoginService {
      * called from that page's own {@code onOpen}.
      * <p>
      * The delayed reopen callback scheduled by {@code onClose} (see {@link
-     * #registerCredentialGuiReopenTask(UUID, BukkitTask)}) checks this before opening another
+     * #registerCredentialGuiReopenTask(UUID, TaskHandle)}) checks this before opening another
      * credential GUI, so a reopen queued before a credential change cannot stack a second GUI on
      * top of one {@link #presentCredentialPrompt(Player)} already opened while the reopen was
      * pending.
@@ -1031,10 +1043,10 @@ public class LoginService {
      * Added in PR #18.
      *
      * @param playerUuid the player the reopen task was scheduled for
-     * @param task the task {@code Bukkit.getScheduler().runTaskLater(...)} returned
+     * @param task the task {@code TaskContext.runLater(...)} returned
      */
-    public void registerCredentialGuiReopenTask(UUID playerUuid, BukkitTask task) {
-        BukkitTask previous = pendingCredentialGuiReopenTasks.put(playerUuid, task);
+    public void registerCredentialGuiReopenTask(UUID playerUuid, TaskHandle task) {
+        TaskHandle previous = pendingCredentialGuiReopenTasks.put(playerUuid, task);
         if (previous != null && previous != task) {
             previous.cancel();
         }
@@ -1045,12 +1057,12 @@ public class LoginService {
      * reopen's own runnable once it actually fires (whether or not it goes on to reopen a GUI).
      * <p>
      * Unconditional, rather than a conditional remove keyed on the specific task removing itself:
-     * {@link #registerCredentialGuiReopenTask(UUID, BukkitTask)} always cancels whatever task was
+     * {@link #registerCredentialGuiReopenTask(UUID, TaskHandle)} always cancels whatever task was
      * previously registered for a player before storing a new one, and a cancelled {@link
-     * BukkitTask} is guaranteed by the scheduler contract to never run -- so at most one
+     * TaskHandle} is guaranteed by the scheduler contract to never run -- so at most one
      * registered task per player can ever actually reach this method. A conditional remove keyed
      * on task identity would additionally require the caller to already hold a reference to the
-     * exact {@link BukkitTask} {@code Bukkit.getScheduler().runTaskLater(...)} returns from
+     * exact {@link TaskHandle} {@code TaskContext.runLater(...)} returns from
      * *inside* the very runnable that call schedules, which is only well-defined once the
      * scheduling call has returned -- true for every real Bukkit scheduler (delayed tasks cannot
      * run synchronously as part of the call that schedules them), but not for a test double that
@@ -1073,7 +1085,7 @@ public class LoginService {
      * @param playerUuid the player whose queued reopen should be cancelled
      */
     public void cancelPendingCredentialGuiReopen(UUID playerUuid) {
-        BukkitTask task = pendingCredentialGuiReopenTasks.remove(playerUuid);
+        TaskHandle task = pendingCredentialGuiReopenTasks.remove(playerUuid);
         if (task != null) {
             task.cancel();
         }
@@ -1093,7 +1105,7 @@ public class LoginService {
         // Check session
         if (hasValidSession(player)) {
             completeLogin(player);
-            player.sendMessage(ChatColor.GREEN + i18n("session_login"));
+            player.sendMessage(text(player, "login.auth.session_login"));
             return;
         }
         
@@ -1103,24 +1115,22 @@ public class LoginService {
 
         // Send prompt based on mode
         if (isRegistered(uuid)) {
-            String message;
+            Component message;
             if (hasNoGamePassword(uuid)) {
                 // An account created on the web has no game password: no password can match it, so
                 // it is pointed at /panel and reminded to set a backup password, in both modes (GUI
                 // mode never shows it the number pad, maintainer decision 2026-10-09; the reminder
                 // on every join is the maintainer's answer to DECISIONS question 1).
-                message = i18n("login_no_game_password_backup");
+                message = text(player, "login.auth.login_no_game_password_backup");
             } else {
-                message = config.isGuiModeEnabled()
-                    ? config.getLoginPromptGui()
-                    : config.getLoginPrompt();
+                message = text(player, config.isGuiModeEnabled()
+                    ? ConfigTextDefaults.LOGIN_PROMPT_GUI : ConfigTextDefaults.LOGIN_PROMPT);
             }
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', message));
+            player.sendMessage(message);
         } else {
-            String message = config.isGuiModeEnabled() 
-                ? config.getRegisterPromptGui() 
-                : config.getRegisterPrompt();
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', message));
+            Component message = text(player, config.isGuiModeEnabled()
+                    ? ConfigTextDefaults.REGISTER_PROMPT_GUI : ConfigTextDefaults.REGISTER_PROMPT);
+            player.sendMessage(message);
         }
     }
     
@@ -1195,8 +1205,7 @@ public class LoginService {
     private void closeCredentialGuiIfOpen(Player player) {
         InventoryView openInventory = player.getOpenInventory();
         Inventory topInventory = openInventory == null ? null : openInventory.getTopInventory();
-        InventoryHolder holder = topInventory == null ? null : topInventory.getHolder();
-        if (holder instanceof LoginGUIPage || holder instanceof RegisterGUIPage) {
+        if (CredentialGuiPage.owns(player, topInventory)) {
             player.closeInventory();
         }
     }
@@ -1233,7 +1242,7 @@ public class LoginService {
         account.setSalt(newSalt);
         account.setPasswordHash(newHash);
         if (!AccountWrites.update(dataOperator, plugin.getLogger(), account,
-                i18n("log_password_reset_failed"), i18n("log_account_row_gone"))) {
+                logText("login.log.password_reset_failed"), logText("login.log.account_row_gone"))) {
             return null;
         }
 
@@ -1301,7 +1310,7 @@ public class LoginService {
         account.setSalt(newSalt);
         account.setPasswordHash(newHash);
         if (!AccountWrites.update(dataOperator, plugin.getLogger(), account,
-                i18n("log_password_reset_failed"), i18n("log_account_row_gone"))) {
+                logText("login.log.password_reset_failed"), logText("login.log.account_row_gone"))) {
             return false;
         }
 
@@ -1364,8 +1373,7 @@ public class LoginService {
             if (now - entry.getValue() > timeout) {
                 Player player = Bukkit.getPlayer(entry.getKey());
                 if (player != null && player.isOnline()) {
-                    String message = config.getTimeoutKick();
-                    player.kickPlayer(ChatColor.translateAlternateColorCodes('&', message));
+                    player.kick(text(player, ConfigTextDefaults.TIMEOUT_KICK));
                 }
             }
         }
@@ -1412,7 +1420,7 @@ public class LoginService {
         account.setSalt(newSalt);
         account.setPasswordHash(newHash);
         if (!AccountWrites.update(dataOperator, plugin.getLogger(), account,
-                i18n("log_account_update_failed"), i18n("log_account_row_gone"))) {
+                logText("login.log.account_update_failed"), logText("login.log.account_row_gone"))) {
             return false;
         }
 
@@ -1460,7 +1468,7 @@ public class LoginService {
         account.setSalt(newSalt);
         account.setPasswordHash(hashPassword(newPassword, newSalt));
         return AccountWrites.update(dataOperator, plugin.getLogger(), account,
-                i18n("log_account_update_failed"), i18n("log_account_row_gone"));
+                logText("login.log.account_update_failed"), logText("login.log.account_row_gone"));
     }
 
     /**
@@ -1688,7 +1696,7 @@ public class LoginService {
     private void queuePanelTask(UUID playerUuid, Runnable task) {
         AtomicLong cell = invalidationGenerations.computeIfAbsent(playerUuid, k -> new AtomicLong());
         synchronized (cell) {
-            Bukkit.getScheduler().runTask(bukkitPlugin, task);
+            scheduler.global().run(task);
         }
     }
 
@@ -1824,7 +1832,7 @@ public class LoginService {
                 break;
         }
         if (failure == PanelLinkResult.Failure.LINK_ERROR || failure == PanelLinkResult.Failure.GENERIC) {
-            plugin.getLogger().warn(i18n("log_panel_link_failed").replace("{ERROR}", String.valueOf(creation.reason())));
+            plugin.getLogger().warn(logText("login.log.panel_link_failed", Arg.string("error", String.valueOf(creation.reason()))));
         }
         return new PanelLinkResult(false, null, "Request failed: " + creation.reason(), null, failure);
     }
@@ -1836,7 +1844,7 @@ public class LoginService {
      * {@link #requestPanelLink(Player, long)}'s own post-create re-check only closes the gap up to
      * the moment that method returns.
      * {@code PanelCommand}'s result-delivery callback runs later still -- it is itself scheduled
-     * via {@code Bukkit.getScheduler().runTask(...)} after the worker thread's wait for the create
+     * via {@code TaskContext.run(...)} after the worker thread's wait for the create
      * already returned -- so an invalidation landing in that final gap (between {@code
      * requestPanelLink}'s return and this callback actually executing on the main thread) could
      * still let a revoked player receive the link. Calling this at the
@@ -1880,9 +1888,9 @@ public class LoginService {
         return latest != null && !latest.equals(linkId);
     }
 
-    private static void sendPanelMessage(Player player, String message) {
+    private void sendPanelMessage(Player player, String messageKey) {
         if (player.isOnline()) {
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', message));
+            player.sendMessage(text(player, messageKey));
         }
     }
 
@@ -1923,7 +1931,7 @@ public class LoginService {
                 return;
             }
             syncPanelPause(completion.playerUuid());
-            plugin.getLogger().warn(i18n("log_panel_completion_failed").replace("{ERROR}", String.valueOf(e)));
+            plugin.getLogger().warn(logText("login.log.panel_completion_failed", Arg.string("error", String.valueOf(e))));
             answer.completeExceptionally(e);
         }
     }
@@ -1980,17 +1988,17 @@ public class LoginService {
         }
         if (!provision) {
             return refuse(completion, PlayerLinkPort.CompletionResult.NOT_REQUESTED, player,
-                    i18n("panel_not_registered_in_game"));
+                    "login.panel.not_registered_in_game");
         }
         String ip = getPlayerIp(player);
         if (registrationLimitReached(ip)) {
             refuse(completion, PlayerLinkPort.CompletionResult.REGISTRATION_REJECTED, null, null);
-            player.sendMessage(ChatColor.RED + i18n("ip_limit_reached"));
+            player.sendMessage(text(player, "login.auth.ip_limit_reached"));
             return PlayerLinkPort.CompletionResult.REGISTRATION_REJECTED;
         }
         if (!insertWebAccount(playerUuid, player.getName(), ip)) {
             return refuse(completion, PlayerLinkPort.CompletionResult.AUTH_PLUGIN_UNAVAILABLE, player,
-                    i18n("panel_account_create_failed"));
+                    "login.panel.account_create_failed");
         }
         return grant(completion, PlayerLinkPort.CompletionResult.CREATED, player);
     }
@@ -2031,9 +2039,9 @@ public class LoginService {
             if (result == PlayerLinkPort.CompletionResult.REGISTRATION_REJECTED) {
                 // Running /panel again cannot help an address at max-register-per-ip: say so, as /register and a
                 // current completion do (UltiKits/UltiLogin#74 item 4).
-                player.sendMessage(ChatColor.RED + i18n("ip_limit_reached"));
+                player.sendMessage(text(player, "login.auth.ip_limit_reached"));
             } else {
-                sendPanelMessage(player, i18n("panel_late_completion"));
+                sendPanelMessage(player, "login.panel.late_completion");
             }
         }
         return result;
@@ -2072,8 +2080,8 @@ public class LoginService {
             dataOperator.insert(newAccountRow(playerUuid, playerName, "", "", ip));
             return true;
         } catch (RuntimeException e) {
-            plugin.getLogger().error(i18n("log_web_account_create_failed").replace("{PLAYER}", playerName)
-                    .replace("{ERROR}", String.valueOf(e.getMessage())));
+            plugin.getLogger().error(logText("login.log.web_account_create_failed",
+                    Arg.string("player", playerName), Arg.string("error", String.valueOf(e.getMessage()))));
             return false;
         }
     }
@@ -2114,9 +2122,9 @@ public class LoginService {
         UUID playerUuid = player.getUniqueId();
         if (isLoggedIn(playerUuid)) {
             syncPanelPause(playerUuid);
-            sendPanelMessage(player, i18n("panel_web_signin_complete"));
+            sendPanelMessage(player, "login.panel.web_signin_complete");
             if (created || hasNoGamePassword(playerUuid)) {
-                sendPanelMessage(player, i18n("panel_backup_password_hint"));
+                sendPanelMessage(player, "login.panel.backup_password_hint");
             }
             return;
         }
@@ -2133,14 +2141,14 @@ public class LoginService {
             account.setLastLogin(System.currentTimeMillis());
             account.setLoginCount(account.getLoginCount() + 1);
             AccountWrites.update(dataOperator, plugin.getLogger(), account,
-                    i18n("log_account_update_after_panel_failed"), i18n("log_account_row_gone"));
+                    logText("login.log.account_update_after_panel_failed"), logText("login.log.account_row_gone"));
         }
         if (config.isSessionEnabled()) {
             sessions.put(getPlayerIp(player) + ":" + playerUuid, System.currentTimeMillis());
         }
-        sendPanelMessage(player, i18n("panel_signed_in"));
+        sendPanelMessage(player, "login.panel.signed_in");
         if (noGamePassword) {
-            sendPanelMessage(player, i18n("panel_backup_password_hint"));
+            sendPanelMessage(player, "login.panel.backup_password_hint");
         }
     }
 
@@ -2153,16 +2161,16 @@ public class LoginService {
      * @param expiry the link, its player and the reason
      */
     void onLinkExpired(PlayerLinkPort.LinkExpiry expiry) {
-        java.util.function.Supplier<String> message;
+        String message;
         switch (expiry.reason()) {
             case CANCELLED:
-                message = () -> i18n("panel_link_cancelled");
+                message = "login.panel.link_cancelled";
                 break;
             case DENIED:
-                message = () -> i18n("panel_link_declined");
+                message = "login.panel.link_declined";
                 break;
             default:
-                message = () -> i18n("panel_outcome_expired");
+                message = "login.panel.outcome_expired";
                 break;
         }
         try {
@@ -2233,7 +2241,7 @@ public class LoginService {
         if (resumedAnnounced) {
             Player player = Bukkit.getPlayer(playerUuid);
             if (player != null) {
-                sendPanelMessage(player, i18n("panel_timeout_resumed"));
+                sendPanelMessage(player, "login.panel.timeout_resumed");
             }
         }
     }
@@ -2251,7 +2259,7 @@ public class LoginService {
             announce = panelPausedAt.containsKey(uuid) && panelPauseAnnounced.add(uuid);
         }
         if (announce) {
-            sendPanelMessage(player, i18n("panel_timeout_paused"));
+            sendPanelMessage(player, "login.panel.timeout_paused");
         }
     }
 
@@ -2287,7 +2295,7 @@ public class LoginService {
             }
         }
         for (String id : expired) {
-            endPendingLink(id, null, () -> i18n("panel_outcome_expired"));
+            endPendingLink(id, null, "login.panel.outcome_expired");
         }
     }
 
@@ -2296,7 +2304,7 @@ public class LoginService {
      * answered, and resume their countdown once nothing of theirs is pending. Does nothing for a link that is not
      * pending, or that is pending for another player than {@code expectedOwner} (when given).
      */
-    private void endPendingLink(String id, UUID expectedOwner, java.util.function.Supplier<String> message) {
+    private void endPendingLink(String id, UUID expectedOwner, String message) {
         UUID owner = pendingPanelRequests.get(id);
         if (owner == null || (expectedOwner != null && !expectedOwner.equals(owner))) {
             return;
@@ -2305,7 +2313,7 @@ public class LoginService {
         removePanelRequest(id);
         Player player = Bukkit.getPlayer(owner);
         if (tell && player != null) {
-            sendPanelMessage(player, message.get());
+            sendPanelMessage(player, message);
         }
         syncPanelPause(owner);
     }
@@ -2393,9 +2401,9 @@ public class LoginService {
      */
     public static class LoginResult {
         private final boolean success;
-        private final String message;
-        
-        public LoginResult(boolean success, String message) {
+        private final Component message;
+
+        public LoginResult(boolean success, Component message) {
             this.success = success;
             this.message = message;
         }
@@ -2404,7 +2412,7 @@ public class LoginService {
             return success;
         }
         
-        public String getMessage() {
+        public Component getMessage() {
             return message;
         }
     }

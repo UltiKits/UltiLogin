@@ -1,6 +1,5 @@
 package com.ultikits.plugins.login.listener;
 
-import com.ultikits.plugins.login.i18n.LoginSeams;
 import com.ultikits.plugins.login.UltiLoginTestHelper;
 import com.ultikits.plugins.login.config.LoginConfig;
 import com.ultikits.plugins.login.service.LoginService;
@@ -20,6 +19,7 @@ import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
 import org.bukkit.event.player.PlayerEditBookEvent;
 import org.bukkit.event.player.PlayerInteractAtEntityEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 
 import com.destroystokyo.paper.event.player.PlayerRecipeBookClickEvent;
@@ -57,6 +57,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -75,12 +76,9 @@ import static org.mockito.Mockito.when;
  * {@code HandlerList} therefore has a completely separate dispatch list, and a handler registered
  * for the superclass never receives it.
  *
- * <p>Measured in the {@code paper-api} version this module compiles against (1.21.11-R0.1-SNAPSHOT,
- * via {@code javap -p}): {@code PlayerInteractEntityEvent}, {@code PlayerInteractAtEntityEvent} and
- * {@code PlayerArmorStandManipulateEvent} each declare their own {@code HANDLER_LIST}, and the
- * latter two both extend {@code PlayerInteractEntityEvent} <em>directly</em> — they are siblings, not
- * a chain. So neither reached {@code onPlayerInteractEntity}, and covering only the interact-at event
- * (which #24's suggested fix names) would still not have covered the armor-stand event itself.
+ * <p>On Paper 1.21.11 the three interaction classes declared distinct handler lists. On 26.3,
+ * {@code PlayerInteractAtEntityEvent} inherits the ordinary interaction list, but
+ * {@code PlayerArmorStandManipulateEvent} still dispatches separately.
  *
  * <p>Because that gap is invisible in the source, the coverage set is declared here as data and
  * asserted against the listener, rather than being read off the listener. {@link
@@ -194,6 +192,7 @@ class LoginProtectionEventCoverageTest {
                     "org.bukkit.event.entity.EntityMountEvent",
                     "org.bukkit.event.vehicle.VehicleMoveEvent",
                     "org.bukkit.event.player.AsyncPlayerChatEvent",
+                    "io.papermc.paper.event.player.AsyncChatEvent",
                     "org.bukkit.event.player.PlayerCommandPreprocessEvent",
                     "org.bukkit.event.entity.EntityDamageEvent")));
 
@@ -612,7 +611,6 @@ class LoginProtectionEventCoverageTest {
                                 + "loaded, or registerEvents below would have no owner to bind to")
                         .isNotNull();
                 LoginService service = mock(LoginService.class);
-                LoginSeams.speak(service, "zh");
                 LoginConfig config = UltiLoginTestHelper.createDefaultConfig();
                 lenient().when(service.getConfig()).thenReturn(config);
                 UUID uuid = UUID.randomUUID();
@@ -692,7 +690,6 @@ class LoginProtectionEventCoverageTest {
         void setUp() throws Exception {
             UltiLoginTestHelper.setUp();
             loginService = mock(LoginService.class);
-            LoginSeams.speak(loginService, "zh");
             LoginConfig config = UltiLoginTestHelper.createDefaultConfig();
             lenient().when(loginService.getConfig()).thenReturn(config);
 
@@ -755,9 +752,10 @@ class LoginProtectionEventCoverageTest {
             PlayerInteractAtEntityEvent event = mock(PlayerInteractAtEntityEvent.class);
             when(event.getPlayer()).thenReturn(player);
 
+            assertThat(registrationClass(PlayerInteractAtEntityEvent.class)).isEqualTo(PlayerInteractEntityEvent.class);
             dispatch(PlayerInteractAtEntityEvent.class, event);
 
-            verify(event).setCancelled(true);
+            verify(event, times(2)).setCancelled(true);
         }
 
         @Test

@@ -1,20 +1,15 @@
 package com.ultikits.plugins.login.commands;
 
 import com.ultikits.plugins.login.service.LoginService;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.abstracts.command.BaseCommandExecutor;
 import com.ultikits.ultitools.annotations.command.*;
 
-import net.md_5.bungee.api.chat.ClickEvent;
-import net.md_5.bungee.api.chat.ComponentBuilder;
-import net.md_5.bungee.api.chat.HoverEvent;
-import net.md_5.bungee.api.chat.TextComponent;
+import com.ultikits.ultitools.text.Arg;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
 
-import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.Plugin;
 
 /**
  * Panel command: asks the framework's UltiCloud player-link API for a one-time link that signs the player in to the
@@ -27,31 +22,25 @@ import org.bukkit.plugin.Plugin;
 @CmdTarget(CmdTarget.CmdTargetType.PLAYER)
 @CmdExecutor(
     alias = {"panel"},
-    description = "command_panel_description"
+    description = "login.command.panel.description"
 )
 public class PanelCommand extends BaseCommandExecutor {
 
-    private final UltiToolsPlugin plugin;
     private final LoginService loginService;
-    private final Plugin bukkitPlugin;
 
-    public PanelCommand(UltiToolsPlugin plugin, LoginService loginService) {
-        this.plugin = plugin;
+    public PanelCommand(LoginService loginService) {
         this.loginService = loginService;
-        this.bukkitPlugin = Bukkit.getPluginManager().getPlugin("UltiTools");
     }
 
     @CmdMapping(format = "")
     public void openPanel(@CmdSender Player player) {
         if (!loginService.isPanelEnabled()) {
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&',
-                plugin.i18n("panel_not_enabled")));
+            player.sendMessage(loginService.text(player, "login.panel.not_enabled"));
             return;
         }
 
         // Send generating message
-        player.sendMessage(ChatColor.translateAlternateColorCodes('&',
-            plugin.i18n("panel_generating")));
+        player.sendMessage(loginService.text(player, "login.panel.generating"));
 
         // Capture the invalidation generation now, before scheduling the async worker below --
         // not inside it. An admin reset/unregister landing between this line and the worker's
@@ -61,11 +50,11 @@ public class PanelCommand extends BaseCommandExecutor {
         long invalidationGeneration = loginService.getInvalidationGeneration(player.getUniqueId());
 
         // Run async: the worker waits for the framework's answer to the create, never on the main thread
-        Bukkit.getScheduler().runTaskAsynchronously(bukkitPlugin, () -> {
+        loginService.scheduler().async().run(() -> {
             LoginService.PanelLinkResult result = loginService.requestPanelLink(player, invalidationGeneration);
 
             // Send result back on main thread
-            Bukkit.getScheduler().runTask(bukkitPlugin, () -> {
+            loginService.scheduler().entity(player).run(() -> {
                 if (!player.isOnline()) {
                     return;
                 }
@@ -81,16 +70,10 @@ public class PanelCommand extends BaseCommandExecutor {
 
                 if (current) {
                     String url = result.getUrl();
-                    // Send clickable link using Bungee chat API
-                    TextComponent message = new TextComponent(
-                        ChatColor.translateAlternateColorCodes('&',
-                            plugin.i18n("panel_link_sent")
-                                .replace("{URL}", url)));
-                    message.setClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, url));
-                    message.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
-                        new ComponentBuilder(ChatColor.translateAlternateColorCodes('&',
-                            plugin.i18n("panel_hover"))).create()));
-                    player.spigot().sendMessage(message);
+                    Component message = loginService.text(player, "login.panel.link_sent", Arg.string("url", url))
+                            .clickEvent(ClickEvent.openUrl(url))
+                            .hoverEvent(loginService.text(player, "login.panel.hover"));
+                    player.sendMessage(message);
 
                     // The countdown has been paused since the request existed; say so now that the
                     // player actually holds a link. The outcome arrives as an event, nothing polls.
@@ -102,7 +85,7 @@ public class PanelCommand extends BaseCommandExecutor {
                     // (UltiKits/UltiLogin#74 item 3).
                     return;
                 } else {
-                    player.sendMessage(ChatColor.translateAlternateColorCodes('&', failureMessage(result)));
+                    player.sendMessage(loginService.text(player, failureKey(result)));
                 }
             });
         });
@@ -113,27 +96,27 @@ public class PanelCommand extends BaseCommandExecutor {
      * per-address registration limit each have their own message; everything else, including a result discarded as
      * stale, is the generic failure.
      */
-    private String failureMessage(LoginService.PanelLinkResult result) {
+    private String failureKey(LoginService.PanelLinkResult result) {
         if (!result.isSuccess() && result.getFailure() != null) {
             switch (result.getFailure()) {
                 case LINK_ERROR:
-                    return plugin.i18n("panel_link_error");
+                    return "login.panel.link_error";
                 case RATE_LIMITED:
-                    return plugin.i18n("panel_create_rate_limited");
+                    return "login.panel.create_rate_limited";
                 case NOT_PERMITTED:
-                    return plugin.i18n("panel_create_not_permitted");
+                    return "login.panel.create_not_permitted";
                 case IP_LIMIT:
                     // The same red line /register answers at the limit.
-                    return ChatColor.RED + plugin.i18n("ip_limit_reached");
+                    return "login.auth.ip_limit_reached";
                 default:
                     break;
             }
         }
-        return plugin.i18n("panel_error");
+        return "login.panel.error";
     }
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(ChatColor.translateAlternateColorCodes('&', plugin.i18n("help_panel")));
+        sender.sendMessage(loginService.text(sender, "login.help.panel"));
     }
 }

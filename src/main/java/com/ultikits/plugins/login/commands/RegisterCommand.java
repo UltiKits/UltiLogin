@@ -1,11 +1,10 @@
 package com.ultikits.plugins.login.commands;
 
-import com.ultikits.plugins.login.config.LoginConfig;
+import com.ultikits.plugins.login.config.ConfigTextDefaults;
 import com.ultikits.plugins.login.service.LoginService;
 import com.ultikits.ultitools.abstracts.command.BaseCommandExecutor;
 import com.ultikits.ultitools.annotations.command.*;
 
-import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -18,7 +17,7 @@ import org.bukkit.entity.Player;
 @CmdTarget(CmdTarget.CmdTargetType.PLAYER)
 @CmdExecutor(
     alias = {"register", "reg"},
-    description = "command_register_description"
+    description = "login.command.register.description"
 )
 public class RegisterCommand extends BaseCommandExecutor {
 
@@ -30,36 +29,33 @@ public class RegisterCommand extends BaseCommandExecutor {
     
     @CmdMapping(format = "<password> <confirm>")
     public void register(@CmdSender Player player, @CmdParam("password") String password, @CmdParam("confirm") String confirm) {
-        LoginConfig config = loginService.getConfig();
-        
         // Check if already logged in
         if (loginService.isLoggedIn(player.getUniqueId())) {
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', config.getAlreadyLogged()));
+            player.sendMessage(loginService.text(player, ConfigTextDefaults.ALREADY_LOGGED));
             return;
         }
         
         // Check if already registered
         if (loginService.isRegistered(player.getUniqueId())) {
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', config.getAlreadyRegistered()));
+            player.sendMessage(loginService.text(player, ConfigTextDefaults.ALREADY_REGISTERED));
             return;
         }
         
         // Validate password based on mode
         if (!loginService.isPasswordValid(password)) {
-            String error = loginService.getPasswordValidationError(password);
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', error));
+            player.sendMessage(loginService.getPasswordValidationError(player, password));
             return;
         }
         
         // Check password match
         if (!password.equals(confirm)) {
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', config.getPasswordMismatch()));
+            player.sendMessage(loginService.text(player, ConfigTextDefaults.PASSWORD_MISMATCH));
             return;
         }
         
         // Register
         if (loginService.register(player, password)) {
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', config.getRegisterSuccess()));
+            player.sendMessage(loginService.text(player, ConfigTextDefaults.REGISTER_SUCCESS));
         }
     }
     
@@ -70,15 +66,7 @@ public class RegisterCommand extends BaseCommandExecutor {
     
     @Override
     protected void handleHelp(CommandSender sender) {
-        LoginConfig config = loginService.getConfig();
-        sender.sendMessage(ChatColor.YELLOW + loginService.i18n("help_register"));
-        if (config.isGuiModeEnabled()) {
-            sender.sendMessage(ChatColor.translateAlternateColorCodes('&', loginService.i18n("help_password_digits")
-                .replace("{LENGTH}", String.valueOf(config.getGuiPasswordLength()))));
-        } else {
-            sender.sendMessage(ChatColor.translateAlternateColorCodes('&', loginService.i18n("help_password_length")
-                .replace("{MIN}", String.valueOf(config.getMinPasswordLength()))
-                .replace("{MAX}", String.valueOf(config.getMaxPasswordLength()))));
-        }
+        sender.sendMessage(loginService.text(sender, "login.help.register"));
+        HelpLines.passwordPolicy(sender, loginService);
     }
 }

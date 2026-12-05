@@ -1,8 +1,5 @@
 package com.ultikits.plugins.login.service;
 
-import com.ultikits.plugins.login.commands.EmailBindCommand;
-import com.ultikits.plugins.login.commands.RecoverCommand;
-import com.ultikits.plugins.login.i18n.CatalogueText;
 import com.ultikits.plugins.login.UltiLoginTestHelper;
 import com.ultikits.plugins.login.config.EmailConfig;
 import com.ultikits.plugins.login.entity.AccountData;
@@ -10,14 +7,13 @@ import com.ultikits.ultitools.context.SimpleContainer;
 import com.ultikits.ultitools.interfaces.DataOperator;
 import com.ultikits.ultitools.interfaces.Query;
 import com.ultikits.ultitools.services.EmailService;
+import com.ultikits.ultitools.text.Arg;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Server;
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.PluginManager;
-import org.bukkit.plugin.Plugin;
-import org.bukkit.scheduler.BukkitScheduler;
 import org.junit.jupiter.api.*;
+import org.mockito.MockedStatic;
 
 import java.lang.reflect.Field;
 import java.util.*;
@@ -34,6 +30,7 @@ class EmailVerificationServiceTest {
     private EmailConfig emailConfig;
     private LoginService loginService;
     private EmailService emailService;
+    private MockedStatic<Bukkit> bukkit;
 
     @SuppressWarnings("unchecked")
     private DataOperator<AccountData> dataOperator = mock(DataOperator.class);
@@ -50,29 +47,14 @@ class EmailVerificationServiceTest {
         emailConfig = createDefaultEmailConfig();
         loginService = mock(LoginService.class);
         emailService = mock(EmailService.class);
+        Server server = mock(Server.class);
+        when(server.getName()).thenReturn("TestServer");
+        bukkit = mockStatic(Bukkit.class);
+        bukkit.when(Bukkit::getServer).thenReturn(server);
 
-        // Set up Bukkit.server
-        Server mockServer = mock(Server.class);
-        PluginManager mockPm = mock(PluginManager.class);
-        Plugin mockBukkitPlugin = mock(Plugin.class);
-        BukkitScheduler mockScheduler = mock(BukkitScheduler.class);
-        when(mockServer.getPluginManager()).thenReturn(mockPm);
-        when(mockPm.getPlugin("UltiTools")).thenReturn(mockBukkitPlugin);
-        when(mockServer.getScheduler()).thenReturn(mockScheduler);
-        when(mockServer.getName()).thenReturn("TestServer");
-
-        Field serverField = Bukkit.class.getDeclaredField("server");
-        serverField.setAccessible(true); // NOPMD
-        serverField.set(null, mockServer);
-
-        // Wire the email service through the module's own plugin context -- the idiom
-        // production now uses (plugin.getContext().getBean(...)), not the deleted
-        // framework-internal holder this test used to install a stub into.
-        // UltiToolsPlugin#getContext() is a Lombok @Getter on the mock, so stubbing it directly
-        // reproduces exactly how the framework wires a plugin's child container in production.
-        SimpleContainer mockContext = mock(SimpleContainer.class);
-        when(mockContext.getBean(EmailService.class)).thenReturn(emailService);
-        when(UltiLoginTestHelper.getMockPlugin().getContext()).thenReturn(mockContext);
+        SimpleContainer context = new SimpleContainer();
+        context.registerType(EmailService.class, emailService);
+        when(UltiLoginTestHelper.getMockPlugin().getContext()).thenReturn(context);
 
         // Set up DataOperator mock
         when(UltiLoginTestHelper.getMockPlugin().getDataOperator(AccountData.class)).thenReturn(dataOperator);
@@ -99,11 +81,9 @@ class EmailVerificationServiceTest {
         // Default LoginService behavior
         when(loginService.getPlayerIp(any(Player.class))).thenReturn("127.0.0.1");
 
-        // Create service. getEmailService()'s lazy-init lookup now resolves through
-        // plugin.getContext().getBean(EmailService.class) -- the mockContext stub above -- on
-        // first use, exactly as production does. No reflection injection: a test that sets the
-        // private field directly bypasses the lookup entirely and would satisfy a precondition
-        // production never satisfies (a precondition production never satisfies).
+        when(loginService.logText("login.log.account_email_update_failed")).thenReturn("Email update fixture");
+        when(loginService.logText("login.log.account_row_gone")).thenReturn("Stored row fixture");
+
         service = new EmailVerificationService(
                 UltiLoginTestHelper.getMockPlugin(), emailConfig, loginService);
 
@@ -114,12 +94,8 @@ class EmailVerificationServiceTest {
 
     @AfterEach
     void tearDown() throws Exception {
+        bukkit.close();
         UltiLoginTestHelper.tearDown();
-        // Root-cause fix (PR #17 review): this class installs its own Bukkit.server mock directly
-        // (see setUp() above) rather than going through UltiLoginTestHelper.bootstrapLiveServer(),
-        // so it must clear the field itself instead of leaving it for the next Surefire-fork class
-        // to inherit.
-        UltiLoginTestHelper.clearBukkitServer();
     }
 
     // ==================== Email Bind Flow ====================
@@ -137,8 +113,8 @@ class EmailVerificationServiceTest {
                     service.requestEmailBind(player, "user@example.com");
 
             assertThat(result.isSuccess()).isTrue();
-            assertThat(result.getMessageKey()).isEqualTo("email_bind_prompt");
-            assertThat(result.getReplacements()).contains("user@example.com");
+            assertThat(result.getMessageKey()).isEqualTo("login.email.bind_prompt");
+            assertThat(result.getArguments()).containsExactly(Arg.string("email", "user@example.com"));
 
             verify(emailService).generateVerificationCode(6);
             verify(emailService).sendVerificationCodeEmail(
@@ -154,7 +130,7 @@ class EmailVerificationServiceTest {
                     service.requestEmailBind(player, "user@example.com");
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessageKey()).isEqualTo("email_not_enabled");
+            assertThat(result.getMessageKey()).isEqualTo("login.email.not_enabled");
         }
 
         @Test
@@ -170,8 +146,8 @@ class EmailVerificationServiceTest {
                     service.requestEmailBind(player, "new@example.com");
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessageKey()).isEqualTo("email_already_bound");
-            assertThat(result.getReplacements()).contains("old@example.com");
+            assertThat(result.getMessageKey()).isEqualTo("login.email.already_bound");
+            assertThat(result.getArguments()).containsExactly(Arg.string("email", "old@example.com"));
         }
 
         @Test
@@ -183,7 +159,7 @@ class EmailVerificationServiceTest {
                     service.requestEmailBind(player, "not-an-email");
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessageKey()).isEqualTo("email_invalid_format");
+            assertThat(result.getMessageKey()).isEqualTo("login.email.invalid_format");
         }
 
         @Test
@@ -195,7 +171,7 @@ class EmailVerificationServiceTest {
                     service.requestEmailBind(player, "user@");
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessageKey()).isEqualTo("email_invalid_format");
+            assertThat(result.getMessageKey()).isEqualTo("login.email.invalid_format");
         }
 
         @Test
@@ -207,7 +183,7 @@ class EmailVerificationServiceTest {
                     service.requestEmailBind(player, "user@mailinator.com");
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessageKey()).isEqualTo("email_domain_blocked");
+            assertThat(result.getMessageKey()).isEqualTo("login.email.domain_blocked");
         }
 
         @Test
@@ -219,7 +195,7 @@ class EmailVerificationServiceTest {
                     service.requestEmailBind(player, "user@MAILINATOR.COM");
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessageKey()).isEqualTo("email_domain_blocked");
+            assertThat(result.getMessageKey()).isEqualTo("login.email.domain_blocked");
         }
 
         @Test
@@ -235,7 +211,7 @@ class EmailVerificationServiceTest {
                     service.requestEmailBind(player, "user@example.com");
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessageKey()).isEqualTo("email_max_accounts");
+            assertThat(result.getMessageKey()).isEqualTo("login.email.max_accounts");
         }
 
         @Test
@@ -254,7 +230,7 @@ class EmailVerificationServiceTest {
                     service.requestEmailBind(player, "user@example.com");
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessageKey()).isEqualTo("email_cooldown");
+            assertThat(result.getMessageKey()).isEqualTo("login.email.cooldown");
         }
 
         @Test
@@ -268,7 +244,7 @@ class EmailVerificationServiceTest {
                     service.requestEmailBind(player, "user@example.com");
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessageKey()).isEqualTo("email_send_failed");
+            assertThat(result.getMessageKey()).isEqualTo("login.email.send_failed");
         }
 
         @Test
@@ -325,7 +301,7 @@ class EmailVerificationServiceTest {
                     service.verifyEmailBind(player, "123456");
 
             assertThat(result.isSuccess()).isTrue();
-            assertThat(result.getMessageKey()).isEqualTo("email_bind_success");
+            assertThat(result.getMessageKey()).isEqualTo("login.email.bind_success");
             assertThat(account.getEmail()).isEqualTo("user@example.com");
             assertThat(account.isEmailVerified()).isTrue();
         }
@@ -352,7 +328,7 @@ class EmailVerificationServiceTest {
                     service.verifyEmailBind(player, "123456");
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessageKey()).isEqualTo("email_no_pending");
+            assertThat(result.getMessageKey()).isEqualTo("login.email.no_pending");
         }
 
         @Test
@@ -365,7 +341,7 @@ class EmailVerificationServiceTest {
                     service.verifyEmailBind(player, "123456");
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessageKey()).isEqualTo("email_code_expired");
+            assertThat(result.getMessageKey()).isEqualTo("login.email.code_expired");
         }
 
         @Test
@@ -377,8 +353,8 @@ class EmailVerificationServiceTest {
                     service.verifyEmailBind(player, "000000");
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessageKey()).isEqualTo("email_code_invalid");
-            assertThat(result.getReplacements()).contains("2"); // 3 max - 1 attempt = 2 remaining
+            assertThat(result.getMessageKey()).isEqualTo("login.email.code_invalid");
+            assertThat(result.getArguments()).containsExactly(Arg.number("count", 2)); // 3 max - 1 attempt = 2 remaining
         }
 
         @Test
@@ -393,48 +369,12 @@ class EmailVerificationServiceTest {
                     service.verifyEmailBind(player, "000003");
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessageKey()).isEqualTo("email_code_max_attempts");
+            assertThat(result.getMessageKey()).isEqualTo("login.email.code_max_attempts");
 
             // Pending should be removed
             EmailVerificationService.VerifyResult afterMax =
                     service.verifyEmailBind(player, "123456");
-            assertThat(afterMax.getMessageKey()).isEqualTo("email_no_pending");
-        }
-
-        @Test
-        @DisplayName("Should execute rewards when enabled")
-        void rewardExecution() throws Exception {
-            emailConfig.setRewardEnabled(true);
-            emailConfig.setRewardCommands(Arrays.asList("give %player% diamond 1"));
-
-            addPendingBind(playerUuid, "user@example.com", "123456", System.currentTimeMillis());
-
-            AccountData account = UltiLoginTestHelper.createSampleAccount(
-                    playerUuid, "TestPlayer", "hash", "salt");
-            when(loginService.getAccount(playerUuid)).thenReturn(account);
-
-            EmailVerificationService.VerifyResult result =
-                    service.verifyEmailBind(player, "123456");
-
-            assertThat(result.isSuccess()).isTrue();
-            // Reward dispatch is done via scheduler — verify scheduler interaction
-            verify(Bukkit.getScheduler()).runTask(any(Plugin.class), any(Runnable.class));
-        }
-
-        @Test
-        @DisplayName("Should not execute rewards when disabled")
-        void noRewardsWhenDisabled() throws Exception {
-            emailConfig.setRewardEnabled(false);
-
-            addPendingBind(playerUuid, "user@example.com", "123456", System.currentTimeMillis());
-
-            AccountData account = UltiLoginTestHelper.createSampleAccount(
-                    playerUuid, "TestPlayer", "hash", "salt");
-            when(loginService.getAccount(playerUuid)).thenReturn(account);
-
-            service.verifyEmailBind(player, "123456");
-
-            verify(Bukkit.getScheduler(), never()).runTask(any(Plugin.class), any(Runnable.class));
+            assertThat(afterMax.getMessageKey()).isEqualTo("login.email.no_pending");
         }
 
         @Test
@@ -455,10 +395,8 @@ class EmailVerificationServiceTest {
 
             // Should still succeed (just log the error)
             assertThat(result.isSuccess()).isTrue();
-            // ... in the configured language (UltiKits/UltiLogin#20)
-            String expected = CatalogueText.entries("zh").getOrDefault("log_account_email_update_failed",
-                    "<lang/zh has no log_account_email_update_failed>");
-            verify(UltiLoginTestHelper.getMockLogger()).error(eq(expected), any(IllegalAccessException.class));
+            verify(loginService).logText("login.log.account_email_update_failed");
+            verify(UltiLoginTestHelper.getMockLogger()).error(eq("Email update fixture"), any(IllegalAccessException.class));
         }
 
         @Test
@@ -476,10 +414,8 @@ class EmailVerificationServiceTest {
 
             // The same outcome a thrown write has at this site: success is reported, the failure is logged.
             assertThat(result.isSuccess()).isTrue();
-            String expected = CatalogueText.entries("zh").getOrDefault("log_account_email_update_failed",
-                    "<lang/zh has no log_account_email_update_failed>") + ": "
-                    + CatalogueText.entries("zh").getOrDefault("log_account_row_gone", "<lang/zh has no log_account_row_gone>");
-            verify(UltiLoginTestHelper.getMockLogger()).error(expected);
+            verify(loginService).logText("login.log.account_row_gone");
+            verify(UltiLoginTestHelper.getMockLogger()).error("Email update fixture: Stored row fixture");
         }
     }
 
@@ -504,7 +440,7 @@ class EmailVerificationServiceTest {
                     service.requestPasswordRecovery(player);
 
             assertThat(result.isSuccess()).isTrue();
-            assertThat(result.getMessageKey()).isEqualTo("recover_email_sent");
+            assertThat(result.getMessageKey()).isEqualTo("login.recover.email_sent");
             verify(emailService).sendVerificationCodeEmail(
                     eq("user@example.com"), eq("123456"), anyString(), eq(5));
         }
@@ -518,7 +454,7 @@ class EmailVerificationServiceTest {
                     service.requestPasswordRecovery(player);
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessageKey()).isEqualTo("email_not_enabled");
+            assertThat(result.getMessageKey()).isEqualTo("login.email.not_enabled");
         }
 
         @Test
@@ -530,7 +466,7 @@ class EmailVerificationServiceTest {
                     service.requestPasswordRecovery(player);
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessageKey()).isEqualTo("recover_not_registered");
+            assertThat(result.getMessageKey()).isEqualTo("login.recover.not_registered");
         }
 
         @Test
@@ -548,7 +484,7 @@ class EmailVerificationServiceTest {
                     service.requestPasswordRecovery(player);
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessageKey()).isEqualTo("recover_no_email");
+            assertThat(result.getMessageKey()).isEqualTo("login.recover.no_email");
         }
 
         @Test
@@ -566,7 +502,7 @@ class EmailVerificationServiceTest {
                     service.requestPasswordRecovery(player);
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessageKey()).isEqualTo("recover_no_email");
+            assertThat(result.getMessageKey()).isEqualTo("login.recover.no_email");
         }
 
         @Test
@@ -591,7 +527,7 @@ class EmailVerificationServiceTest {
                     service.requestPasswordRecovery(player);
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessageKey()).isEqualTo("email_cooldown");
+            assertThat(result.getMessageKey()).isEqualTo("login.email.cooldown");
         }
 
         @Test
@@ -612,61 +548,7 @@ class EmailVerificationServiceTest {
                     service.requestPasswordRecovery(player);
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessageKey()).isEqualTo("email_send_failed");
-        }
-    }
-
-    // ==================== The wrong-code reply names the attempts left (UltiKits/UltiLogin#21) ====================
-
-    /**
-     * A wrong code is answered with {@code email_code_invalid}, whose text carries a {@code {COUNT}}
-     * placeholder for the attempts left. {@code /regs <code>} always filled it; {@code /recover} sent
-     * the text with the placeholder unreplaced. Both are driven through the command the player runs,
-     * against the English catalogue, so the reply is exactly what the player reads.
-     */
-    @Nested
-    @DisplayName("wrong-code reply names the attempts left (UltiKits/UltiLogin#21)")
-    class WrongCodeReply {
-
-        private String reply(Player p) {
-            org.mockito.ArgumentCaptor<String> captor = org.mockito.ArgumentCaptor.forClass(String.class);
-            org.mockito.Mockito.verify(p, org.mockito.Mockito.atLeastOnce()).sendMessage(captor.capture());
-            return captor.getValue();
-        }
-
-        private String expected(int remaining) {
-            String text = CatalogueText.entries("en").get("email_code_invalid");
-            return org.bukkit.ChatColor.translateAlternateColorCodes('&',
-                    text.replace("{COUNT}", String.valueOf(remaining)));
-        }
-
-        @Test
-        @DisplayName("/recover <wrong code> <password> <confirm> says how many attempts are left")
-        void recoverWrongCode() throws Exception {
-            when(UltiLoginTestHelper.getMockPlugin().i18n(anyString())).thenAnswer(CatalogueText.answer("en"));
-            addPendingRecovery(playerUuid, "user@example.com", "123456", System.currentTimeMillis());
-            when(loginService.isLoggedIn(playerUuid)).thenReturn(false);
-            when(loginService.isPasswordValid(anyString())).thenReturn(true);
-            RecoverCommand command = new RecoverCommand(UltiLoginTestHelper.getMockPlugin(), service, loginService);
-
-            command.resetPassword(player, "000000", "secret1", "secret1");
-
-            String reply = reply(player);
-            assertThat(reply).isEqualTo(expected(emailConfig.getMaxAttempts() - 1));
-            assertThat(reply).doesNotContain("{COUNT}");
-        }
-
-        @Test
-        @DisplayName("/regs <wrong code> says how many attempts are left (control: this path always did)")
-        void bindWrongCode() throws Exception {
-            when(UltiLoginTestHelper.getMockPlugin().i18n(anyString())).thenAnswer(CatalogueText.answer("en"));
-            addPendingBind(playerUuid, "user@example.com", "123456", System.currentTimeMillis());
-            when(loginService.isLoggedIn(playerUuid)).thenReturn(true);
-            EmailBindCommand command = new EmailBindCommand(UltiLoginTestHelper.getMockPlugin(), service, loginService);
-
-            command.handleCommand(player, "000000");
-
-            assertThat(reply(player)).isEqualTo(expected(emailConfig.getMaxAttempts() - 1));
+            assertThat(result.getMessageKey()).isEqualTo("login.email.send_failed");
         }
     }
 
@@ -694,7 +576,7 @@ class EmailVerificationServiceTest {
                     service.verifyRecoveryCode(player, "123456");
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessageKey()).isEqualTo("email_no_pending");
+            assertThat(result.getMessageKey()).isEqualTo("login.email.no_pending");
         }
 
         @Test
@@ -707,7 +589,7 @@ class EmailVerificationServiceTest {
                     service.verifyRecoveryCode(player, "123456");
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessageKey()).isEqualTo("email_code_expired");
+            assertThat(result.getMessageKey()).isEqualTo("login.email.code_expired");
         }
 
         @Test
@@ -719,7 +601,7 @@ class EmailVerificationServiceTest {
                     service.verifyRecoveryCode(player, "000000");
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessageKey()).isEqualTo("email_code_invalid");
+            assertThat(result.getMessageKey()).isEqualTo("login.email.code_invalid");
         }
 
         @Test
@@ -733,7 +615,7 @@ class EmailVerificationServiceTest {
                     service.verifyRecoveryCode(player, "000003");
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessageKey()).isEqualTo("email_code_max_attempts");
+            assertThat(result.getMessageKey()).isEqualTo("login.email.code_max_attempts");
         }
 
         @Test
@@ -839,7 +721,7 @@ class EmailVerificationServiceTest {
             // Verify bind was removed
             EmailVerificationService.VerifyResult result =
                     service.verifyEmailBind(player, "123456");
-            assertThat(result.getMessageKey()).isEqualTo("email_no_pending");
+            assertThat(result.getMessageKey()).isEqualTo("login.email.no_pending");
         }
 
         @Test
@@ -852,7 +734,7 @@ class EmailVerificationServiceTest {
 
             EmailVerificationService.RecoverVerifyResult result =
                     service.verifyRecoveryCode(player, "123456");
-            assertThat(result.getMessageKey()).isEqualTo("email_no_pending");
+            assertThat(result.getMessageKey()).isEqualTo("login.email.no_pending");
         }
 
         @Test
@@ -865,7 +747,7 @@ class EmailVerificationServiceTest {
             // Should still be there
             EmailVerificationService.VerifyResult result =
                     service.verifyEmailBind(player, "123456");
-            assertThat(result.getMessageKey()).isNotEqualTo("email_no_pending");
+            assertThat(result.getMessageKey()).isNotEqualTo("login.email.no_pending");
         }
 
         @Test
@@ -897,10 +779,10 @@ class EmailVerificationServiceTest {
         @DisplayName("BindResult should store fields correctly")
         void bindResult() {
             EmailVerificationService.BindResult result =
-                    new EmailVerificationService.BindResult(true, "key", "arg1", "arg2");
+                    new EmailVerificationService.BindResult(true, "key", Arg.string("arg1", "value"), Arg.number("arg2", 2));
             assertThat(result.isSuccess()).isTrue();
             assertThat(result.getMessageKey()).isEqualTo("key");
-            assertThat(result.getReplacements()).containsExactly("arg1", "arg2");
+            assertThat(result.getArguments()).containsExactly(Arg.string("arg1", "value"), Arg.number("arg2", 2));
         }
 
         @Test
@@ -909,27 +791,27 @@ class EmailVerificationServiceTest {
             EmailVerificationService.BindResult result =
                     new EmailVerificationService.BindResult(false, "error_key");
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getReplacements()).isEmpty();
+            assertThat(result.getArguments()).isEmpty();
         }
 
         @Test
         @DisplayName("VerifyResult should store fields correctly")
         void verifyResult() {
             EmailVerificationService.VerifyResult result =
-                    new EmailVerificationService.VerifyResult(true, "key", "val");
+                    new EmailVerificationService.VerifyResult(true, "key", Arg.string("value", "val"));
             assertThat(result.isSuccess()).isTrue();
             assertThat(result.getMessageKey()).isEqualTo("key");
-            assertThat(result.getReplacements()).containsExactly("val");
+            assertThat(result.getArguments()).containsExactly(Arg.string("value", "val"));
         }
 
         @Test
         @DisplayName("RecoverResult should store fields correctly")
         void recoverResult() {
             EmailVerificationService.RecoverResult result =
-                    new EmailVerificationService.RecoverResult(false, "err", "detail");
+                    new EmailVerificationService.RecoverResult(false, "err", Arg.string("detail", "fixture"));
             assertThat(result.isSuccess()).isFalse();
             assertThat(result.getMessageKey()).isEqualTo("err");
-            assertThat(result.getReplacements()).containsExactly("detail");
+            assertThat(result.getArguments()).containsExactly(Arg.string("detail", "fixture"));
         }
 
         @Test

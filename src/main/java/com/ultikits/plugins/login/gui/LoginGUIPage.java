@@ -1,22 +1,20 @@
 package com.ultikits.plugins.login.gui;
 
-import com.ultikits.plugins.login.config.LoginConfig;
 import com.ultikits.plugins.login.service.LoginService;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
-import com.ultikits.ultitools.entities.Colors;
-import com.ultikits.ultitools.utils.XVersionUtils;
 
-import mc.obliviate.inventory.Gui;
-import mc.obliviate.inventory.Icon;
-import org.bukkit.ChatColor;
+import com.ultikits.plugins.login.config.ConfigTextDefaults;
+import com.ultikits.ultitools.text.Arg;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
-import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
-import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.scheduler.BukkitTask;
+import com.ultikits.ultitools.scheduling.TaskHandle;
+import com.ultikits.ultitools.scheduling.Ticks;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -33,14 +31,11 @@ import java.util.UUID;
  * @author wisdomme
  * @version 1.0.0
  */
-public class LoginGUIPage extends Gui {
+public final class LoginGUIPage extends CredentialGuiPage {
 
     private final UltiToolsPlugin plugin;
-    private final LoginService loginService;
-    private final LoginConfig config;
     private final StringBuilder passwordInput = new StringBuilder();
     private final int passwordLength;
-    private final org.bukkit.plugin.Plugin bukkitPlugin;
 
     // Number slots in 54-slot inventory (arranged as keypad)
     private static final int[] NUMBER_SLOTS = {
@@ -56,39 +51,35 @@ public class LoginGUIPage extends Gui {
     private static final int DISPLAY_SLOT = 4;
 
     public LoginGUIPage(Player player, UltiToolsPlugin plugin, LoginService loginService) {
-        super(player, "login-gui", ChatColor.translateAlternateColorCodes('&',
-            loginService.getConfig().getGuiLoginTitle()), 6);
+        super(player, loginService, loginService.text(player, ConfigTextDefaults.GUI_LOGIN_TITLE));
         this.plugin = plugin;
-        this.loginService = loginService;
-        this.config = loginService.getConfig();
-        this.passwordLength = config.getGuiPasswordLength();
-        this.bukkitPlugin = org.bukkit.Bukkit.getPluginManager().getPlugin("UltiTools");
+        this.passwordLength = loginService.getConfig().getGuiPasswordLength();
     }
     
     @Override
-    public void onOpen(InventoryOpenEvent event) {
-        // Mark this player as having a credential GUI open, so a delayed reopen queued by a
-        // previous close of this or the register GUI (see onClose below) refuses to stack a
-        // second one on top of this one.
-        loginService.markCredentialGuiOpen(player.getUniqueId());
-
-        // Fill background
-        Icon background = new Icon(XVersionUtils.getColoredPlaneGlass(Colors.BLACK));
-        background.setName(" ");
-        fillGui(background);
+    protected void render() {
+        ItemStack background = new ItemStack(Material.BLACK_STAINED_GLASS_PANE);
+        ItemMeta meta = background.getItemMeta();
+        meta.displayName(Component.space());
+        background.setItemMeta(meta);
+        fill(background);
         
         // Add number buttons
         for (int i = 0; i < 9; i++) {
             int number = i + 1;
-            Icon numberIcon = createNumberIcon(number);
-            numberIcon.onClick(e -> onNumberClick(number));
-            addItem(NUMBER_SLOTS[i], numberIcon);
+            setButton(NUMBER_SLOTS[i], createNumberIcon(number), () -> onNumberClick(number));
         }
         
         // Add control buttons
-        addItem(CONFIRM_SLOT, createConfirmIcon());
-        addItem(CLEAR_SLOT, createClearIcon());
-        addItem(EXIT_SLOT, createExitIcon());
+        setButton(CONFIRM_SLOT, createConfirmIcon(), () -> runOnNextTick(this::attemptLogin));
+        setButton(CLEAR_SLOT, createClearIcon(), () -> {
+            passwordInput.setLength(0);
+            updatePasswordDisplay();
+        });
+        setButton(EXIT_SLOT, createExitIcon(), () -> runOnNextTick(() -> {
+            player.closeInventory();
+            player.sendMessage(loginService.text(player, ConfigTextDefaults.LOGIN_PROMPT));
+        }));
         
         // Add password display
         updatePasswordDisplay();
@@ -128,8 +119,8 @@ public class LoginGUIPage extends Gui {
             // loginService.cancelPendingCredentialGuiReopen before opening its own GUI, and (2)
             // this runnable re-checks isCredentialGuiTransitioning/isCredentialGuiOpen fresh, at
             // the moment it actually fires, rather than trusting the state read 10 ticks ago.
-            BukkitTask task = org.bukkit.Bukkit.getScheduler().runTaskLater(
-                bukkitPlugin,
+            TaskHandle task = loginService.scheduler().entity(player).runLater(
+                Ticks.of(10),
                 () -> {
                     loginService.clearCredentialGuiReopenTask(uuid);
                     if (player.isOnline()
@@ -140,8 +131,7 @@ public class LoginGUIPage extends Gui {
                             && !loginService.hasNoGamePassword(uuid)) {
                         new LoginGUIPage(player, plugin, loginService).open();
                     }
-                },
-                10L
+                }
             );
             loginService.registerCredentialGuiReopenTask(uuid, task);
         }
@@ -158,11 +148,7 @@ public class LoginGUIPage extends Gui {
             // Auto-submit if password is complete
             if (passwordInput.length() == passwordLength) {
                 // Small delay before auto-submit
-                org.bukkit.Bukkit.getScheduler().runTaskLater(
-                    bukkitPlugin,
-                    this::attemptLogin,
-                    5L
-                );
+                loginService.scheduler().entity(player).runLater(Ticks.of(5), whileViewing(this::attemptLogin));
             }
         }
     }
@@ -176,12 +162,12 @@ public class LoginGUIPage extends Gui {
         
         if (result.isSuccess()) {
             player.closeInventory();
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', result.getMessage()));
+            player.sendMessage(result.getMessage());
         } else {
             // Clear password and show error
             passwordInput.setLength(0);
             updatePasswordDisplay();
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', result.getMessage()));
+            player.sendMessage(result.getMessage());
         }
     }
     
@@ -192,10 +178,10 @@ public class LoginGUIPage extends Gui {
         ItemStack display = new ItemStack(Material.PAPER);
         ItemMeta meta = display.getItemMeta();
         if (meta != null) {
-            meta.setDisplayName(ChatColor.GOLD + plugin.i18n("gui_password_display"));
+            meta.displayName(loginService.text(player, "login.gui.password_display"));
             
-            List<String> lore = new ArrayList<>();
-            lore.add("");
+            List<Component> lore = new ArrayList<>();
+            lore.add(Component.empty());
             
             // Show masked password
             StringBuilder masked = new StringBuilder();
@@ -209,107 +195,89 @@ public class LoginGUIPage extends Gui {
                     masked.append(" ");
                 }
             }
-            lore.add(ChatColor.WHITE + masked.toString());
-            lore.add("");
-            lore.add(ChatColor.GRAY + plugin.i18n("gui_entered")
-                .replace("{CURRENT}", String.valueOf(passwordInput.length()))
-                .replace("{TOTAL}", String.valueOf(passwordLength)));
+            lore.add(Component.text(masked.toString(), NamedTextColor.WHITE));
+            lore.add(Component.empty());
+            lore.add(loginService.text(player, "login.gui.entered",
+                    Arg.number("current", passwordInput.length()), Arg.number("total", passwordLength)));
             
-            meta.setLore(lore);
+            meta.lore(lore);
             display.setItemMeta(meta);
         }
         
-        Icon displayIcon = new Icon(display);
-        addItem(DISPLAY_SLOT, displayIcon);
+        setItem(DISPLAY_SLOT, display);
     }
     
     /**
      * Create number icon with wool.
      */
-    private Icon createNumberIcon(int number) {
-        Colors[] colors = {
-            Colors.WHITE, Colors.ORANGE, Colors.MAGENTA,
-            Colors.LIGHT_BLUE, Colors.YELLOW, Colors.LIME,
-            Colors.PINK, Colors.CYAN, Colors.PURPLE
-        };
-        
-        ItemStack wool = XVersionUtils.getColoredWool(colors[number - 1]);
-        wool.setAmount(number);
+    private ItemStack createNumberIcon(int number) {
+        ItemStack wool = new ItemStack(DIGIT_MATERIALS[number - 1], number);
         
         ItemMeta meta = wool.getItemMeta();
         if (meta != null) {
-            meta.setDisplayName(ChatColor.WHITE + "" + ChatColor.BOLD + String.valueOf(number));
+            meta.displayName(Component.text(number, NamedTextColor.WHITE, TextDecoration.BOLD));
             wool.setItemMeta(meta);
         }
         
-        return new Icon(wool);
+        return wool;
     }
     
     /**
      * Create confirm button.
      */
-    private Icon createConfirmIcon() {
-        ItemStack glass = XVersionUtils.getColoredPlaneGlass(Colors.GREEN);
+    private ItemStack createConfirmIcon() {
+        ItemStack glass = new ItemStack(Material.GREEN_STAINED_GLASS_PANE);
         ItemMeta meta = glass.getItemMeta();
         if (meta != null) {
-            meta.setDisplayName(ChatColor.GREEN + "" + ChatColor.BOLD + plugin.i18n("gui_login_confirm_button"));
-            List<String> lore = new ArrayList<>();
-            lore.add(ChatColor.GRAY + plugin.i18n("gui_login_confirm_lore"));
-            meta.setLore(lore);
+            meta.displayName(loginService.text(player, "login.gui.login_confirm_button"));
+            List<Component> lore = new ArrayList<>();
+            lore.add(loginService.text(player, "login.gui.login_confirm_lore"));
+            meta.lore(lore);
             glass.setItemMeta(meta);
         }
         
-        Icon icon = new Icon(glass);
-        icon.onClick(e -> attemptLogin());
-        return icon;
+        return glass;
     }
     
     /**
      * Create clear button.
      */
-    private Icon createClearIcon() {
-        ItemStack glass = XVersionUtils.getColoredPlaneGlass(Colors.RED);
+    private ItemStack createClearIcon() {
+        ItemStack glass = new ItemStack(Material.RED_STAINED_GLASS_PANE);
         ItemMeta meta = glass.getItemMeta();
         if (meta != null) {
-            meta.setDisplayName(ChatColor.RED + "" + ChatColor.BOLD + plugin.i18n("gui_clear_button"));
-            List<String> lore = new ArrayList<>();
-            lore.add(ChatColor.GRAY + plugin.i18n("gui_clear_lore"));
-            meta.setLore(lore);
+            meta.displayName(loginService.text(player, "login.gui.clear_button"));
+            List<Component> lore = new ArrayList<>();
+            lore.add(loginService.text(player, "login.gui.clear_lore"));
+            meta.lore(lore);
             glass.setItemMeta(meta);
         }
         
-        Icon icon = new Icon(glass);
-        icon.onClick(e -> {
-            passwordInput.setLength(0);
-            updatePasswordDisplay();
-        });
-        return icon;
+        return glass;
     }
     
     /**
      * Create exit button.
      */
-    private Icon createExitIcon() {
-        ItemStack glass = XVersionUtils.getColoredPlaneGlass(Colors.ORANGE);
+    private ItemStack createExitIcon() {
+        ItemStack glass = new ItemStack(Material.ORANGE_STAINED_GLASS_PANE);
         ItemMeta meta = glass.getItemMeta();
         if (meta != null) {
-            meta.setDisplayName(ChatColor.GOLD + "" + ChatColor.BOLD + plugin.i18n("gui_exit_button"));
-            List<String> lore = new ArrayList<>();
-            lore.add(ChatColor.GRAY + plugin.i18n("gui_login_exit_lore"));
-            lore.add(ChatColor.RED + plugin.i18n("gui_login_exit_warning"));
-            meta.setLore(lore);
+            meta.displayName(loginService.text(player, "login.gui.exit_button"));
+            List<Component> lore = new ArrayList<>();
+            lore.add(loginService.text(player, "login.gui.login_exit_lore"));
+            lore.add(loginService.text(player, "login.gui.login_exit_warning"));
+            meta.lore(lore);
             glass.setItemMeta(meta);
         }
         
-        Icon icon = new Icon(glass);
-        icon.onClick(e -> {
-            player.closeInventory();
-            // Send command mode prompt as fallback
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', config.getLoginPrompt()));
-        });
-        return icon;
+        return glass;
     }
     
+    private void runOnNextTick(Runnable action) {
+        loginService.scheduler().entity(player).run(whileViewing(action));
+    }
+
     /**
      * Open the login GUI for a player.
      */

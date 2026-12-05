@@ -46,11 +46,6 @@ public final class UltiLoginTestHelper {
         mockLogger = mock(PluginLogger.class);
         lenient().when(mockPlugin.getLogger()).thenReturn(mockLogger);
 
-        // i18n answers from the Chinese catalogue this module really ships, so a test sees the
-        // text an operator on the default language sees
-        lenient().when(mockPlugin.i18n(anyString()))
-                .thenAnswer(com.ultikits.plugins.login.i18n.CatalogueText.answer("zh"));
-
         // Mock getDataOperator
         lenient().when(mockPlugin.getDataOperator(any()))
                 .thenReturn(mock(DataOperator.class));
@@ -65,6 +60,13 @@ public final class UltiLoginTestHelper {
 
     public static UltiLogin getMockPlugin() {
         return mockPlugin;
+    }
+
+    public static void setFixtureField(Class<?> type, Object target, String name, Object value)
+            throws ReflectiveOperationException {
+        Field field = type.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(target, value);
     }
 
     public static PluginLogger getMockLogger() {

@@ -1,82 +1,92 @@
 package com.ultikits.plugins.login.service;
 
-import com.ultikits.plugins.login.UltiLoginTestHelper;
+import com.ultikits.plugins.login.UltiLogin;
 import com.ultikits.plugins.login.config.LoginConfig;
 import com.ultikits.plugins.login.entity.AccountData;
-import com.ultikits.ultitools.interfaces.DataOperator;
-import com.ultikits.ultitools.interfaces.Query;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.config.ConfigOverride;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
 import java.lang.reflect.Field;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
 
+@UltiToolsTest(value = UltiLogin.class, config = {
+        @ConfigOverride(module = UltiLogin.class, entity = LoginConfig.class, key = "session-enabled", value = "false"),
+        @ConfigOverride(module = UltiLogin.class, entity = LoginConfig.class, key = "security.max-login-attempts", value = "3")
+})
 @DisplayName("Lockout targets and successful-login isolation")
 class LoginServiceLockoutModesTest {
-    private LoginService service;
-    private LoginConfig config;
+    private static final String FIXTURE_SALT = "lockout-salt";
+    @Autowired private UltiLogin module;
+    @Autowired private LoginService service;
+    @Autowired private LoginConfig config;
+    @Autowired private Messages messages;
+    private ServerMock server;
     private final AtomicLong now = new AtomicLong(1_000_000L);
-    private final Map<UUID, AccountData> accounts = new HashMap<>();
-    @SuppressWarnings("unchecked")
-    private final DataOperator<AccountData> data = mock(DataOperator.class);
-    @SuppressWarnings("unchecked")
-    private final Query<AccountData> query = mock(Query.class, RETURNS_SELF);
-    private UUID queriedUuid;
+    private final List<PlayerMock> players = new ArrayList<>();
+    private String passwordHash;
 
     @BeforeEach
-    void setUp() throws Exception {
-        UltiLoginTestHelper.bootstrapLiveServer();
-        UltiLoginTestHelper.setUp();
-        config = UltiLoginTestHelper.createDefaultConfig();
-        when(config.getLockoutType()).thenReturn("BOTH");
-        when(config.getMaxLoginAttempts()).thenReturn(3);
-        when(config.getLockoutDuration()).thenReturn(10);
-        when(config.isSessionEnabled()).thenReturn(false);
-        when(config.getAccountLocked()).thenReturn("LOCKED {TIME}");
-        when(config.getAttemptsRemaining()).thenReturn("REMAINING {COUNT}");
-        when(UltiLoginTestHelper.getMockPlugin().getDataOperator(AccountData.class)).thenReturn(data);
-        when(data.query()).thenReturn(query);
-        when(query.eq(any())).thenAnswer(invocation -> {
-            queriedUuid = UUID.fromString(invocation.getArgument(0).toString());
-            return query;
-        });
-        when(query.list()).thenAnswer(invocation -> accounts.containsKey(queriedUuid)
-                ? Collections.singletonList(accounts.get(queriedUuid)) : Collections.emptyList());
-        when(data.updateCounted(any(AccountData.class))).thenReturn(1);
-        service = new LoginService(UltiLoginTestHelper.getMockPlugin(), config);
+    void setUp(ServerMock server) throws Exception {
+        this.server = server;
+        config.setLockoutType("BOTH");
+        config.setMaxLoginAttempts(3);
+        config.setLockoutDuration(10);
         service.setClock(now::get);
+        byte[] digest = MessageDigest.getInstance("SHA-256")
+                .digest(("password123" + FIXTURE_SALT).getBytes(StandardCharsets.UTF_8));
+        passwordHash = Base64.getEncoder().encodeToString(digest);
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        UltiLoginTestHelper.tearDown();
-        UltiLoginTestHelper.tearDownLiveServer();
+    void tearDown() {
+        players.forEach(PlayerMock::disconnect);
+        service.shutdown();
+        service.setClock(System::currentTimeMillis);
+        config.setLockoutType("BOTH");
+        config.setMaxLoginAttempts(3);
+        config.setLockoutDuration(900);
     }
 
-    private Player player(UUID uuid, String ip) throws Exception {
-        Player player = UltiLoginTestHelper.createMockPlayer("Player" + accounts.size(), uuid);
-        when(player.getAddress()).thenReturn(new InetSocketAddress(ip, 25565));
-        String salt = "lockout-salt";
-        byte[] hash = MessageDigest.getInstance("SHA-256")
-                .digest(("password123" + salt).getBytes(StandardCharsets.UTF_8));
-        accounts.putIfAbsent(uuid, UltiLoginTestHelper.createSampleAccount(uuid, player.getName(),
-                Base64.getEncoder().encodeToString(hash), salt));
+    private PlayerMock player(String ip) {
+        UUID uuid = UUID.randomUUID();
+        PlayerMock player = new PlayerMock(server, "Lock" + uuid.toString().substring(0, 12), uuid);
+        player.setAddress(new InetSocketAddress(ip, 25565));
+        AccountData account = new AccountData();
+        account.setPlayerUuid(uuid.toString());
+        account.setPlayerName(player.getName());
+        account.setPasswordHash(passwordHash);
+        account.setSalt(FIXTURE_SALT);
+        account.setRegisterIp(ip);
+        account.setLastIp(ip);
+        module.getDataOperator(AccountData.class).insert(account);
+        server.addPlayer(player);
+        players.add(player);
+        assertThat(service.getPlayerIp(player)).isEqualTo(ip);
+        while (player.nextComponentMessage() != null) {
+            continue;
+        }
         return player;
-    }
-
-    private Player player(String ip) throws Exception {
-        return player(UUID.randomUUID(), ip);
     }
 
     private void fail(Player player, int count) {
@@ -105,14 +115,16 @@ class LoginServiceLockoutModesTest {
         @Test
         @DisplayName("A pair lock does not follow an account to another address")
         void bothPairLockDoesNotFollowTheAccountToAnotherAddress() throws Exception {
-            UUID uuid = UUID.randomUUID();
-            Player first = player(uuid, "10.0.0.1");
-            Player elsewhere = player(uuid, "10.0.0.2");
+            PlayerMock first = player("10.0.0.1");
             fail(first, 3);
             assertThat(service.isLocked(first)).isTrue();
             assertThat(service.login(first, "password123").isSuccess()).isFalse();
-            assertThat(service.getRemainingAttempts(elsewhere)).isEqualTo(3);
-            assertThat(service.login(elsewhere, "password123").isSuccess()).isTrue();
+            assertThat(first.disconnect()).isTrue();
+            first.setAddress(new InetSocketAddress("10.0.0.2", 25565));
+            assertThat(first.reconnect()).isTrue();
+            assertThat(service.getPlayerIp(first)).isEqualTo("10.0.0.2");
+            assertThat(service.getRemainingAttempts(first)).isEqualTo(3);
+            assertThat(service.login(first, "password123").isSuccess()).isTrue();
         }
 
         @Test
@@ -129,10 +141,13 @@ class LoginServiceLockoutModesTest {
         @DisplayName("Three distinct failing accounts lock the address, including a fourth correct-password account")
         void distinctAccountsLockTheWholeAddress() throws Exception {
             for (int i = 0; i < 3; i++) { fail(player("10.0.0.1"), 1); }
-            Player fourth = player("10.0.0.1");
+            PlayerMock fourth = player("10.0.0.1");
             assertThat(service.isLocked(fourth)).isTrue();
             assertThat(service.getRemainingLockoutTime(fourth)).isEqualTo(10);
-            assertThat(service.login(fourth, "password123").getMessage()).isEqualTo("LOCKED 10");
+            server.dispatchCommand(fourth, "login password123");
+            new MessageAssertions(messages).assertMessage(fourth, messages.key("login.auth.account_locked"),
+                    Arg.number("time", 10));
+            assertThat(service.isLoggedIn(fourth.getUniqueId())).isFalse();
         }
 
         @Test
@@ -166,7 +181,7 @@ class LoginServiceLockoutModesTest {
         @Test
         @DisplayName("Another account's success cannot bypass address lockout")
         void anotherAccountsSuccessCannotClearAddressFailures() throws Exception {
-            when(config.getLockoutType()).thenReturn("IP");
+            config.setLockoutType("IP");
             Player first = player("10.0.0.1");
             fail(first, 2);
             assertThat(service.login(player("10.0.0.1"), "password123").isSuccess()).isTrue();
@@ -181,7 +196,7 @@ class LoginServiceLockoutModesTest {
         @Test
         @DisplayName("Success clears its own UUID count, not a neighbour's count")
         void successClearsOnlyOwnUuid() throws Exception {
-            when(config.getLockoutType()).thenReturn("UUID");
+            config.setLockoutType("UUID");
             Player first = player("10.0.0.1");
             Player second = player("10.0.0.1");
             fail(first, 2);
@@ -198,7 +213,7 @@ class LoginServiceLockoutModesTest {
         @Test
         @DisplayName("IP failures expire from the latest failure, including read-only access")
         void ipCountExpiresFromLatestFailure() throws Exception {
-            when(config.getLockoutType()).thenReturn("IP");
+            config.setLockoutType("IP");
             Player first = player("10.0.0.1");
             fail(first, 1);
             now.addAndGet(9_000);
@@ -232,7 +247,7 @@ class LoginServiceLockoutModesTest {
         @ValueSource(strings = {"UUID", "BOTH"})
         @DisplayName("Unlocked pair and UUID counters do not expire with time")
         void unlockedAccountCountersDoNotExpire(String mode) throws Exception {
-            when(config.getLockoutType()).thenReturn(mode);
+            config.setLockoutType(mode);
             Player first = player("10.0.0.1");
             fail(first, 2);
             now.addAndGet(100_000);
@@ -245,7 +260,7 @@ class LoginServiceLockoutModesTest {
         @ValueSource(strings = {"IP", "UUID", "BOTH"})
         @DisplayName("Lock expiry resets its count even when remaining attempts is read first")
         void expiredLockResetsItsCount(String mode) throws Exception {
-            when(config.getLockoutType()).thenReturn(mode);
+            config.setLockoutType(mode);
             Player first = player("10.0.0.1");
             fail(first, 3);
             now.addAndGet(10_000);
@@ -266,7 +281,7 @@ class LoginServiceLockoutModesTest {
             assertThat(locks).hasSize(1);
             assertThat(counts).hasSize(1);
 
-            when(config.getLockoutType()).thenReturn(mode);
+            config.setLockoutType(mode);
             Player unrelated = player("10.0.0.2");
             now.addAndGet(9_999);
             assertThat(service.isLocked(unrelated)).isFalse();
@@ -279,7 +294,7 @@ class LoginServiceLockoutModesTest {
             assertThat(locks).isEmpty();
             assertThat(counts).isEmpty();
 
-            when(config.getLockoutType()).thenReturn("BOTH");
+            config.setLockoutType("BOTH");
             assertThat(service.getRemainingAttempts(dormant)).isEqualTo(3);
             fail(dormant, 1);
             assertThat(service.getRemainingAttempts(dormant)).isEqualTo(2);
@@ -291,7 +306,7 @@ class LoginServiceLockoutModesTest {
         void unrelatedCheckReclaimsExpiredDormantAddressAndAccountLocks(String mode, String lockField,
                 String countField) throws Exception {
             // UltiKits/UltiLogin#88: the same retention class #79 closed for pair locks.
-            when(config.getLockoutType()).thenReturn(mode);
+            config.setLockoutType(mode);
             Player dormant = player("10.0.0.1");
             fail(dormant, 3);
             Map<?, ?> locks = protectionState(lockField);
@@ -306,13 +321,13 @@ class LoginServiceLockoutModesTest {
 
             now.incrementAndGet();
             // A check in another mode must reclaim it too.
-            when(config.getLockoutType()).thenReturn("BOTH");
+            config.setLockoutType("BOTH");
             assertThat(service.isLocked(unrelated)).isFalse();
             // Do not revisit dormant before these assertions: that would mask the retention bug.
             assertThat(locks).isEmpty();
             assertThat(counts).isEmpty();
 
-            when(config.getLockoutType()).thenReturn(mode);
+            config.setLockoutType(mode);
             assertThat(service.getRemainingAttempts(dormant)).isEqualTo(3);
             fail(dormant, 1);
             assertThat(service.getRemainingAttempts(dormant)).isEqualTo(2);
@@ -326,9 +341,9 @@ class LoginServiceLockoutModesTest {
             Player unlockedUuid = player("10.0.0.3");
             fail(expired, 3);
             fail(unlockedPair, 2);
-            when(config.getLockoutType()).thenReturn("UUID");
+            config.setLockoutType("UUID");
             fail(unlockedUuid, 2);
-            when(config.getLockoutType()).thenReturn("BOTH");
+            config.setLockoutType("BOTH");
             now.addAndGet(5_000);
             Player younger = player("10.0.0.4");
             fail(younger, 3);
@@ -336,7 +351,7 @@ class LoginServiceLockoutModesTest {
             assertThat(protectionState("failedAttemptsByPair")).hasSize(3);
 
             // A reload must not replace either lock's recorded deadline with the new duration.
-            when(config.getLockoutDuration()).thenReturn(1);
+            config.setLockoutDuration(1);
             now.addAndGet(5_000);
             Player unrelated = player("10.0.0.5");
             assertThat(service.isLocked(unrelated)).isFalse();
@@ -344,7 +359,7 @@ class LoginServiceLockoutModesTest {
             assertThat(protectionState("failedAttemptsByPair")).hasSize(2);
             assertThat(service.getRemainingLockoutTime(younger)).isEqualTo(5);
             assertThat(service.getRemainingAttempts(unlockedPair)).isEqualTo(1);
-            when(config.getLockoutType()).thenReturn("UUID");
+            config.setLockoutType("UUID");
             assertThat(service.getRemainingAttempts(unlockedUuid)).isEqualTo(1);
 
             now.addAndGet(5_000);
@@ -352,7 +367,7 @@ class LoginServiceLockoutModesTest {
             assertThat(protectionState("lockedPairs")).isEmpty();
             assertThat(protectionState("failedAttemptsByPair")).hasSize(1);
             assertThat(service.getRemainingAttempts(unlockedUuid)).isEqualTo(1);
-            when(config.getLockoutType()).thenReturn("BOTH");
+            config.setLockoutType("BOTH");
             assertThat(service.getRemainingAttempts(unlockedPair)).isEqualTo(1);
             assertThat(service.getRemainingAttempts(expired)).isEqualTo(3);
             assertThat(service.getRemainingAttempts(younger)).isEqualTo(3);
@@ -388,7 +403,7 @@ class LoginServiceLockoutModesTest {
         @ValueSource(strings = {"IP", "UUID", "BOTH"})
         @DisplayName("Another account's success never lifts or shortens an existing lock")
         void anotherSuccessDoesNotShortenLock(String mode) throws Exception {
-            when(config.getLockoutType()).thenReturn(mode);
+            config.setLockoutType(mode);
             Player first = player("10.0.0.1");
             fail(first, 3);
             now.addAndGet(2_000);
@@ -404,15 +419,17 @@ class LoginServiceLockoutModesTest {
         @ValueSource(strings = {"IP", "UUID", "BOTH"})
         @DisplayName("Unlimited attempts never count, lock, or emit a locked reply")
         void zeroMeansUnlimited(String mode) throws Exception {
-            when(config.getLockoutType()).thenReturn(mode);
-            when(config.getMaxLoginAttempts()).thenReturn(0);
-            Player first = player("10.0.0.1");
-            for (int i = 0; i < 25; i++) {
-                assertThat(service.login(first, "wrong").getMessage()).doesNotContain("LOCKED");
+            config.setLockoutType(mode);
+            config.setMaxLoginAttempts(0);
+            PlayerMock first = player("10.0.0.1");
+            for (int attempt = 0; attempt < 25; attempt++) {
+                server.dispatchCommand(first, "login wrong");
+                new MessageAssertions(messages).assertMessage(first, messages.key("login.auth.wrong_password"));
+                assertThat(service.isLoggedIn(first.getUniqueId())).isFalse();
             }
             assertThat(service.getRemainingAttempts(first)).isEqualTo(-1);
             assertThat(service.isLocked(first)).isFalse();
-            when(config.getMaxLoginAttempts()).thenReturn(3);
+            config.setMaxLoginAttempts(3);
             assertThat(service.getRemainingAttempts(first)).isEqualTo(3);
             assertThat(service.login(first, "password123").isSuccess()).isTrue();
         }

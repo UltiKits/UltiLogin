@@ -1,8 +1,9 @@
 package com.ultikits.plugins.login.config;
 
-import com.ultikits.plugins.login.i18n.CatalogueText;
-import com.ultikits.plugins.login.i18n.LoginSeams;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.plugins.login.UltiLogin;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.text.Messages;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -28,20 +29,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * own.
  */
 @DisplayName("RemovedConfigKeys (UltiKits/UltiLogin#23)")
+@UltiToolsTest(UltiLogin.class)
 class RemovedConfigKeysTest {
-
-    /**
-     * The module, answering {@code i18n} from its English catalogue: the assertions below quote the
-     * English guidance an operator reads under {@code language: en}.
-     */
-    private static final UltiToolsPlugin ENGLISH = englishPlugin();
-
-    private static UltiToolsPlugin englishPlugin() {
-        UltiToolsPlugin plugin = org.mockito.Mockito.mock(UltiToolsPlugin.class);
-        org.mockito.Mockito.when(plugin.i18n(org.mockito.ArgumentMatchers.anyString()))
-                .thenAnswer(CatalogueText.answer("en"));
-        return plugin;
-    }
+    @Autowired private Messages messages;
 
 
     /** The shape the framework writes on an upgraded server: the key sits among its siblings. */
@@ -79,7 +69,7 @@ class RemovedConfigKeysTest {
         File file = write(odd, FILE_WITH_THE_REMOVED_KEY);
         List<String> warnings = new ArrayList<>();
 
-        LoginSeams.warnAboutLeftovers(file, warnings::add, ENGLISH);
+        RemovedConfigKeys.warnAboutLeftovers(file, warnings::add, messages);
 
         assertThat(warnings).hasSize(1);
         assertThat(warnings.get(0)).contains(file.getPath()).contains("messages.wrong-password");
@@ -91,7 +81,7 @@ class RemovedConfigKeysTest {
         File file = write(dir, FILE_WITH_THE_REMOVED_KEY);
         List<String> warnings = new ArrayList<>();
 
-        LoginSeams.warnAboutLeftovers(file, warnings::add, ENGLISH);
+        RemovedConfigKeys.warnAboutLeftovers(file, warnings::add, messages);
 
         assertThat(warnings).hasSize(1);
         String warning = warnings.get(0);
@@ -99,8 +89,8 @@ class RemovedConfigKeysTest {
         assertThat(warning).contains(file.getPath());
         assertThat(warning).contains("messages.wrong-password");
         // Where the setting went, so the operator can act on the warning.
-        assertThat(warning).contains("wrong_password");
-        assertThat(warning).contains("lang/");
+        assertThat(warning).contains("login.auth.wrong_password");
+        assertThat(warning).contains("messages/");
         assertThat(warning).contains("UltiKits/UltiLogin#23");
     }
 
@@ -110,7 +100,7 @@ class RemovedConfigKeysTest {
         File file = write(dir, "messages:\n  wrong-password: ''\n");
         List<String> warnings = new ArrayList<>();
 
-        LoginSeams.warnAboutLeftovers(file, warnings::add, ENGLISH);
+        RemovedConfigKeys.warnAboutLeftovers(file, warnings::add, messages);
 
         assertThat(warnings).hasSize(1);
     }
@@ -121,7 +111,7 @@ class RemovedConfigKeysTest {
         File file = write(dir, FILE_WITHOUT_THE_REMOVED_KEY);
         List<String> warnings = new ArrayList<>();
 
-        LoginSeams.warnAboutLeftovers(file, warnings::add, ENGLISH);
+        RemovedConfigKeys.warnAboutLeftovers(file, warnings::add, messages);
 
         assertThat(warnings).isEmpty();
     }
@@ -131,8 +121,8 @@ class RemovedConfigKeysTest {
     void silentWithoutAFile(@TempDir File dir) {
         List<String> warnings = new ArrayList<>();
 
-        LoginSeams.warnAboutLeftovers(new File(dir, "absent.yml"), warnings::add, ENGLISH);
-        LoginSeams.warnAboutLeftovers(null, warnings::add, ENGLISH);
+        RemovedConfigKeys.warnAboutLeftovers(new File(dir, "absent.yml"), warnings::add, messages);
+        RemovedConfigKeys.warnAboutLeftovers(null, warnings::add, messages);
 
         assertThat(warnings).isEmpty();
     }

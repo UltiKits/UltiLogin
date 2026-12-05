@@ -2,24 +2,26 @@ package com.ultikits.plugins.login.config;
 
 import com.ultikits.plugins.login.UltiLogin;
 import com.ultikits.plugins.login.i18n.CatalogueText;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.text.Messages;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.mockito.Answers;
-import org.mockito.Mockito;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -35,6 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code max-register-per-ip} 默认关闭（0）；已有文件里的值保持不变，只有缺少该键的文件才写入新默认值。
  */
 @DisplayName("max-register-per-ip ships disabled; an existing value is kept")
+@UltiToolsTest(UltiLogin.class)
 class RegisterLimitDefaultTest {
 
     private static final String KEY = "max-register-per-ip";
@@ -42,11 +45,26 @@ class RegisterLimitDefaultTest {
     private static final String OLD_EN = "Maximum accounts that can be registered from one IP (0 = unlimited)";
     private static final String OLD_ZH = "同一IP最大注册账户数（0为不限制）";
 
-    @TempDir
-    Path tempDir;
+    @Autowired private UltiLogin module;
+    @Autowired private Messages messages;
+    private ConfigDiskFixture files;
+    private boolean fresh;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        files = new ConfigDiskFixture(module);
+        fresh = true;
+    }
+
+    @AfterEach
+    void tearDown() throws IOException {
+        if (files != null) {
+            files.close();
+        }
+    }
 
     private File loginYml() {
-        return new File(tempDir.toFile(), LoginConfig.CONFIG_FILE);
+        return files.file(LoginConfig.CONFIG_FILE).toFile();
     }
 
     private String read() throws IOException {
@@ -58,29 +76,12 @@ class RegisterLimitDefaultTest {
     }
 
     private LoginConfig load(String language) throws IOException {
-        Files.createDirectories(loginYml().getParentFile().toPath());
-        UltiToolsPlugin plugin = Mockito.mock(UltiLogin.class, invocation -> {
-            String name = invocation.getMethod().getName();
-            if ("shippedCatalogueTexts".equals(name)) {
-                return invocation.callRealMethod();
-            }
-            if ("getConfigFolder".equals(name)) {
-                return tempDir.toString();
-            }
-            if ("getConfigFile".equals(name)) {
-                return new File(tempDir.toFile(), invocation.<String>getArgument(0));
-            }
-            if ("i18n".equals(name)) {
-                return CatalogueText.answer(language).answer(invocation);
-            }
-            if ("getPluginName".equals(name)) {
-                return "UltiLogin";
-            }
-            return Answers.RETURNS_DEFAULTS.answer(invocation);
-        });
-        LoginConfig config = new LoginConfig();
-        config.init(plugin);
-        return config;
+        files.useLanguage(language);
+        if (fresh) {
+            Files.delete(loginYml().toPath());
+            fresh = false;
+        }
+        return files.load(new LoginConfig());
     }
 
     private static YamlConfiguration yaml(String text) {
@@ -177,10 +178,12 @@ class RegisterLimitDefaultTest {
     @Test
     @DisplayName("the comment warns that a limit can block players who share one public IP, and covers web registration")
     void commentWarnsAboutSharedAddresses() {
-        String en = CatalogueText.text("en", "login_config_comment_max_register_per_ip");
+        var key = messages.key("login.config.comment.max.register.per.ip");
+        var plain = PlainTextComponentSerializer.plainText();
+        String en = plain.serialize(messages.render(key, Locale.ENGLISH));
         assertThat(en).contains("0 = unlimited").contains("default").contains("share one public IP")
                 .contains("mainland China").contains("/panel");
-        String zh = CatalogueText.text("zh", "login_config_comment_max_register_per_ip");
+        String zh = plain.serialize(messages.render(key, Locale.SIMPLIFIED_CHINESE));
         assertThat(zh).contains("0").contains("公网 IP").contains("/panel");
     }
 }

@@ -1,28 +1,40 @@
 package com.ultikits.plugins.login.listener;
 
-import com.ultikits.plugins.login.i18n.LoginSeams;
+import com.ultikits.plugins.login.UltiLogin;
 import com.ultikits.plugins.login.UltiLoginTestHelper;
+import com.ultikits.plugins.login.config.ConfigTextDefaults;
 import com.ultikits.plugins.login.config.LoginConfig;
 import com.ultikits.plugins.login.gui.LoginGUIPage;
 import com.ultikits.plugins.login.gui.RegisterGUIPage;
 import com.ultikits.plugins.login.service.LoginService;
 import com.ultikits.plugins.compat.login.MountProtectionListener;
 import com.ultikits.plugins.compat.login.PickItemProtectionListener;
+import com.ultikits.plugins.login.util.LoginText;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.scheduling.Scheduler;
+import com.ultikits.ultitools.scheduling.TaskContext;
+import com.ultikits.ultitools.scheduling.Ticks;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 
-import org.bukkit.ChatColor;
+import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.Server;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.*;
-import org.bukkit.scheduler.BukkitScheduler;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
+import org.mockbukkit.mockbukkit.ServerMock;
 
+import java.util.Locale;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.*;
@@ -30,6 +42,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 @DisplayName("LoginProtectionListener Tests")
+@UltiToolsTest(UltiLogin.class)
 class LoginProtectionListenerTest {
 
     private LoginProtectionListener listener;
@@ -37,46 +50,43 @@ class LoginProtectionListenerTest {
     private LoginConfig config;
     private Player player;
     private UUID playerUuid;
-    private BukkitScheduler mockScheduler;
+    @Autowired private Messages messages;
+    private TaskContext entityTasks;
     private org.bukkit.plugin.Plugin mockBukkitPlugin;
     private Server mockServer;
+    private ServerMock liveServer;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp(ServerMock liveServer) throws Exception {
+        this.liveServer = liveServer;
         UltiLoginTestHelper.setUp();
         loginService = mock(LoginService.class);
-        LoginSeams.speak(loginService, "zh");
 
         // Mock config on loginService
         config = UltiLoginTestHelper.createDefaultConfig();
         lenient().when(loginService.getConfig()).thenReturn(config);
 
-        // Always install a fresh Bukkit.server mock before the LoginProtectionListener
-        // constructor runs (it calls Bukkit.getPluginManager()). Unlike the older
-        // conditional-install pattern elsewhere in this suite, this class always needs
-        // its own BukkitScheduler stub so the GUI-mode scheduler-callback tests below can
-        // capture the exact Runnable that was scheduled, regardless of what a previously
-        // run test class already installed into the shared static field.
-        java.lang.reflect.Field serverField = org.bukkit.Bukkit.class.getDeclaredField("server");
-        serverField.setAccessible(true);
         mockServer = mock(Server.class);
         org.bukkit.plugin.PluginManager mockPm = mock(org.bukkit.plugin.PluginManager.class);
-        mockScheduler = mock(BukkitScheduler.class);
-        // presentCredentialPrompt's new dispatchOnMainThread helper only schedules via runTask(...)
-        // when bukkitPlugin.isEnabled() is true (off the primary thread, which this mock Server
-        // always reports since isPrimaryThread() is never stubbed). Default to enabled so every
-        // pre-existing scheduler-capturing test below keeps exercising the runTask path;
-        // DisabledPlugin below overrides it back to false for its own case, and PrimaryThread
-        // stubs isPrimaryThread() true instead.
+        Scheduler scheduler = mock(Scheduler.class);
+        entityTasks = mock(TaskContext.class);
+        when(loginService.scheduler()).thenReturn(scheduler);
+        when(scheduler.entity(any())).thenReturn(entityTasks);
+        when(loginService.text(any(Audience.class), anyString(), any(Arg[].class))).thenAnswer(call ->
+                messages.render(messages.key(call.getArgument(1)), Locale.SIMPLIFIED_CHINESE, arguments(call.getRawArguments(), 2)));
+        when(loginService.text(any(Audience.class), any(ConfigTextDefaults.class), any(Arg[].class))).thenAnswer(call ->
+                call.<ConfigTextDefaults>getArgument(1).render(config, messages, call.getArgument(0), arguments(call.getRawArguments(), 2)));
+        when(loginService.logText(anyString(), any(Arg[].class))).thenAnswer(call ->
+                LoginText.serverPlain(messages, call.getArgument(0), arguments(call.getRawArguments(), 1)));
         mockBukkitPlugin = mock(org.bukkit.plugin.Plugin.class);
         lenient().when(mockBukkitPlugin.isEnabled()).thenReturn(true);
         lenient().when(mockServer.getPluginManager()).thenReturn(mockPm);
         lenient().when(mockPm.getPlugin("UltiTools")).thenReturn(mockBukkitPlugin);
-        lenient().when(mockServer.getScheduler()).thenReturn(mockScheduler);
-        serverField.set(null, mockServer);
+        UltiLoginTestHelper.setFixtureField(Bukkit.class, null, "server", mockServer);
 
         playerUuid = UUID.randomUUID();
         player = UltiLoginTestHelper.createMockPlayer("TestPlayer", playerUuid);
+        when(player.locale()).thenReturn(Locale.SIMPLIFIED_CHINESE);
         // This fixture represents an already joined connection, not a pre-join restore.
         lenient().doReturn(java.util.Collections.singletonList(player)).when(mockServer).getOnlinePlayers();
         lenient().when(mockServer.getPlayer(playerUuid))
@@ -92,11 +102,15 @@ class LoginProtectionListenerTest {
     @AfterEach
     void tearDown() throws Exception {
         UltiLoginTestHelper.tearDown();
-        // Root-cause fix (PR #17 review): this class installs its own Bukkit.server mock directly
-        // (see setUp() above) rather than going through UltiLoginTestHelper.bootstrapLiveServer(),
-        // so it must clear the field itself instead of leaving it for the next Surefire-fork class
-        // to inherit.
-        UltiLoginTestHelper.clearBukkitServer();
+        UltiLoginTestHelper.setFixtureField(Bukkit.class, null, "server", liveServer);
+    }
+
+    private static Arg[] arguments(Object[] invocation, int index) {
+        return invocation.length > index ? (Arg[]) invocation[index] : new Arg[0];
+    }
+
+    private Component backupPrompt() {
+        return messages.render(messages.key("login.auth.login_no_game_password_backup"), Locale.SIMPLIFIED_CHINESE);
     }
 
     @Nested
@@ -139,7 +153,7 @@ class LoginProtectionListenerTest {
             listener.onPlayerJoin(new PlayerJoinEvent(npc, "join"));
 
             verify(loginService, never()).onPlayerJoin(npc);
-            verify(mockScheduler, never()).runTaskLater(any(org.bukkit.plugin.Plugin.class), any(Runnable.class), anyLong());
+            verify(entityTasks, never()).runLater(any(), any());
         }
 
         @Test
@@ -258,8 +272,8 @@ class LoginProtectionListenerTest {
             LoginProtectionListener.presentCredentialPrompt(
                     player, UltiLoginTestHelper.getMockPlugin(), loginService, mockBukkitPlugin);
 
-            verify(player).sendMessage(anyString());
-            verify(mockScheduler, never()).runTask(any(org.bukkit.plugin.Plugin.class), any(Runnable.class));
+            verify(player).sendMessage(any(Component.class));
+            verify(entityTasks, never()).run(any(Runnable.class));
         }
 
         @Test
@@ -269,13 +283,12 @@ class LoginProtectionListenerTest {
             when(config.isGuiModeEnabled()).thenReturn(false);
             when(loginService.isRegistered(playerUuid)).thenReturn(true);
             when(loginService.hasNoGamePassword(playerUuid)).thenReturn(true);
-            when(loginService.i18n("login_no_game_password_backup")).thenReturn("&cUse /panel, then /setpassword");
 
             LoginProtectionListener.presentCredentialPrompt(
                     player, UltiLoginTestHelper.getMockPlugin(), loginService, mockBukkitPlugin);
 
-            verify(player).sendMessage(ChatColor.translateAlternateColorCodes('&', "&cUse /panel, then /setpassword"));
-            verify(player, times(1)).sendMessage(anyString());
+            verify(player).sendMessage(backupPrompt());
+            verify(player, times(1)).sendMessage(any(Component.class));
         }
 
         @Test
@@ -289,12 +302,9 @@ class LoginProtectionListenerTest {
                     player, UltiLoginTestHelper.getMockPlugin(), loginService, mockBukkitPlugin))
                     .doesNotThrowAnyException();
 
-            verify(mockScheduler, never()).runTask(any(org.bukkit.plugin.Plugin.class), any(Runnable.class));
-            verify(player, never()).sendMessage(anyString());
-            // The console line follows the language setting (UltiKits/UltiLogin#20)
-            String expected = com.ultikits.plugins.login.i18n.CatalogueText.entries("zh")
-                    .getOrDefault("log_prompt_skipped_disabling", "<lang/zh has no log_prompt_skipped_disabling>")
-                    .replace("{PLAYER}", "TestPlayer");
+            verify(entityTasks, never()).run(any(Runnable.class));
+            verify(player, never()).sendMessage(any(Component.class));
+            String expected = LoginText.serverPlain(messages, "login.log.prompt_skipped_disabling", Arg.string("player", "TestPlayer"));
             verify(UltiLoginTestHelper.getMockLogger()).warn(expected);
         }
     }
@@ -1346,9 +1356,9 @@ class LoginProtectionListenerTest {
             // the same as the GUI branch already was, so this must capture and run that task
             // rather than expect player.sendMessage(...) synchronously.
             ArgumentCaptor<Runnable> captor = ArgumentCaptor.forClass(Runnable.class);
-            verify(mockScheduler).runTask(any(), captor.capture());
+            verify(entityTasks).run(captor.capture());
             captor.getValue().run();
-            verify(player).sendMessage(anyString());
+            verify(player).sendMessage(any(Component.class));
         }
 
         @Test
@@ -1366,9 +1376,9 @@ class LoginProtectionListenerTest {
             // See sendPromptRegistered() above -- the text-prompt branch now schedules onto the
             // main thread the same way the GUI branch already did.
             ArgumentCaptor<Runnable> captor = ArgumentCaptor.forClass(Runnable.class);
-            verify(mockScheduler).runTask(any(), captor.capture());
+            verify(entityTasks).run(captor.capture());
             captor.getValue().run();
-            verify(player).sendMessage(anyString());
+            verify(player).sendMessage(any(Component.class));
         }
     }
 
@@ -1484,9 +1494,9 @@ class LoginProtectionListenerTest {
             // See OnPlayerChatExtended#sendPromptRegistered() above -- the text-prompt branch
             // now schedules onto the main thread the same way the GUI branch already did.
             ArgumentCaptor<Runnable> captor = ArgumentCaptor.forClass(Runnable.class);
-            verify(mockScheduler).runTask(any(), captor.capture());
+            verify(entityTasks).run(captor.capture());
             captor.getValue().run();
-            verify(player).sendMessage(anyString());
+            verify(player).sendMessage(any(Component.class));
         }
     }
 
@@ -1511,7 +1521,7 @@ class LoginProtectionListenerTest {
             listener.onPlayerChat(event);
 
             ArgumentCaptor<Runnable> captor = ArgumentCaptor.forClass(Runnable.class);
-            verify(mockScheduler).runTask(any(), captor.capture());
+            verify(entityTasks).run(captor.capture());
             return captor.getValue();
         }
 
@@ -1523,7 +1533,7 @@ class LoginProtectionListenerTest {
 
             task.run();
 
-            verify(player, never()).sendMessage(anyString());
+            verify(player, never()).sendMessage(any(Component.class));
         }
 
         @Test
@@ -1534,7 +1544,7 @@ class LoginProtectionListenerTest {
 
             task.run();
 
-            verify(player, never()).sendMessage(anyString());
+            verify(player, never()).sendMessage(any(Component.class));
         }
 
         @Test
@@ -1544,7 +1554,7 @@ class LoginProtectionListenerTest {
 
             task.run();
 
-            verify(player).sendMessage(anyString());
+            verify(player).sendMessage(any(Component.class));
         }
     }
 
@@ -1621,7 +1631,7 @@ class LoginProtectionListenerTest {
             when(config.isGuiModeEnabled()).thenReturn(false);
             listener.onPlayerJoin(new PlayerJoinEvent(player, "join message"));
             ArgumentCaptor<Runnable> captor = ArgumentCaptor.forClass(Runnable.class);
-            verify(mockScheduler).runTaskLater(any(), captor.capture(), eq(1L));
+            verify(entityTasks).runLater(eq(Ticks.of(1)), captor.capture());
             when(player.isOnline()).thenReturn(true);
             when(player.isInsideVehicle()).thenReturn(true);
             when(loginService.isLoggedIn(playerUuid)).thenReturn(false);
@@ -1637,7 +1647,7 @@ class LoginProtectionListenerTest {
             when(config.isGuiModeEnabled()).thenReturn(false);
             listener.onPlayerJoin(new PlayerJoinEvent(player, "join message"));
             ArgumentCaptor<Runnable> captor = ArgumentCaptor.forClass(Runnable.class);
-            verify(mockScheduler).runTaskLater(any(), captor.capture(), eq(1L));
+            verify(entityTasks).runLater(eq(Ticks.of(1)), captor.capture());
             when(player.isOnline()).thenReturn(true);
             when(player.isInsideVehicle()).thenReturn(true);
             when(loginService.isLoggedIn(playerUuid)).thenReturn(true);
@@ -1665,7 +1675,7 @@ class LoginProtectionListenerTest {
             listener.onPlayerJoin(new PlayerJoinEvent(player, "join message"));
 
             ArgumentCaptor<Runnable> captor = ArgumentCaptor.forClass(Runnable.class);
-            verify(mockScheduler).runTaskLater(any(), captor.capture(), eq(20L));
+            verify(entityTasks).runLater(eq(Ticks.of(20)), captor.capture());
             return captor.getValue();
         }
 
@@ -1793,7 +1803,7 @@ class LoginProtectionListenerTest {
             listener.onPlayerChat(event);
 
             ArgumentCaptor<Runnable> captor = ArgumentCaptor.forClass(Runnable.class);
-            verify(mockScheduler).runTask(any(), captor.capture());
+            verify(entityTasks).run(captor.capture());
             return captor.getValue();
         }
 
@@ -1856,7 +1866,6 @@ class LoginProtectionListenerTest {
             Runnable task = captureReopenTask();
             when(loginService.isRegistered(playerUuid)).thenReturn(true);
             when(loginService.hasNoGamePassword(playerUuid)).thenReturn(true);
-            when(loginService.i18n("login_no_game_password_backup")).thenReturn("&cUse /panel, then /setpassword");
 
             try (MockedStatic<LoginGUIPage> loginGui = mockStatic(LoginGUIPage.class);
                  MockedStatic<RegisterGUIPage> registerGui = mockStatic(RegisterGUIPage.class)) {
@@ -1865,7 +1874,7 @@ class LoginProtectionListenerTest {
                 loginGui.verifyNoInteractions();
                 registerGui.verifyNoInteractions();
             }
-            verify(player).sendMessage(ChatColor.translateAlternateColorCodes('&', "&cUse /panel, then /setpassword"));
+            verify(player).sendMessage(backupPrompt());
         }
 
         @Test

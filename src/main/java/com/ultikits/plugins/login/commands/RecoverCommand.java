@@ -4,11 +4,9 @@ import com.ultikits.plugins.login.service.EmailVerificationService;
 import com.ultikits.plugins.login.service.EmailVerificationService.RecoverResult;
 import com.ultikits.plugins.login.service.EmailVerificationService.RecoverVerifyResult;
 import com.ultikits.plugins.login.service.LoginService;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.abstracts.command.BaseCommandExecutor;
 import com.ultikits.ultitools.annotations.command.*;
 
-import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -23,16 +21,14 @@ import org.bukkit.entity.Player;
 @CmdExecutor(
     alias = {"recover"},
     permission = "ultilogin.recover",
-    description = "command_recover_description"
+    description = "login.command.recover.description"
 )
 public class RecoverCommand extends BaseCommandExecutor {
 
-    private final UltiToolsPlugin plugin;
     private final EmailVerificationService emailVerificationService;
     private final LoginService loginService;
 
-    public RecoverCommand(UltiToolsPlugin plugin, EmailVerificationService emailVerificationService, LoginService loginService) {
-        this.plugin = plugin;
+    public RecoverCommand(EmailVerificationService emailVerificationService, LoginService loginService) {
         this.emailVerificationService = emailVerificationService;
         this.loginService = loginService;
     }
@@ -45,18 +41,12 @@ public class RecoverCommand extends BaseCommandExecutor {
     public void requestRecovery(@CmdSender Player player) {
         // Must NOT be logged in
         if (loginService.isLoggedIn(player.getUniqueId())) {
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', plugin.i18n("recover_already_logged")));
+            player.sendMessage(loginService.text(player, "login.recover.already_logged"));
             return;
         }
 
         RecoverResult result = emailVerificationService.requestPasswordRecovery(player);
-        String msg = plugin.i18n(result.getMessageKey());
-        if (result.getReplacements() != null) {
-            for (int i = 0; i < result.getReplacements().length - 1; i += 2) {
-                msg = msg.replace(result.getReplacements()[i], result.getReplacements()[i + 1]);
-            }
-        }
-        player.sendMessage(ChatColor.translateAlternateColorCodes('&', msg));
+        player.sendMessage(loginService.text(player, result.getMessageKey(), result.getArguments()));
     }
 
     /**
@@ -72,34 +62,27 @@ public class RecoverCommand extends BaseCommandExecutor {
     ) {
         // Must NOT be logged in
         if (loginService.isLoggedIn(player.getUniqueId())) {
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', plugin.i18n("recover_already_logged")));
+            player.sendMessage(loginService.text(player, "login.recover.already_logged"));
             return;
         }
 
         // Check password match
         if (!newPassword.equals(confirm)) {
             // Red, like the register and change-password mismatch messages (UltiTools-API 6.3.0 Phase 19 sweep).
-            player.sendMessage(ChatColor.RED + ChatColor.translateAlternateColorCodes('&', plugin.i18n("password_mismatch")));
+            player.sendMessage(loginService.text(player, "login.auth.password_mismatch"));
             return;
         }
 
         // Check password validity
         if (!loginService.isPasswordValid(newPassword)) {
-            String error = loginService.getPasswordValidationError(newPassword);
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', error));
+            player.sendMessage(loginService.getPasswordValidationError(player, newPassword));
             return;
         }
 
         // Verify code first
         RecoverVerifyResult verifyResult = emailVerificationService.verifyRecoveryCode(player, code);
         if (!verifyResult.isSuccess()) {
-            String msg = plugin.i18n(verifyResult.getMessageKey());
-            if (verifyResult.getReplacements() != null) {
-                for (int i = 0; i < verifyResult.getReplacements().length - 1; i += 2) {
-                    msg = msg.replace(verifyResult.getReplacements()[i], verifyResult.getReplacements()[i + 1]);
-                }
-            }
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', msg));
+            player.sendMessage(loginService.text(player, verifyResult.getMessageKey(), verifyResult.getArguments()));
             return;
         }
 
@@ -107,15 +90,15 @@ public class RecoverCommand extends BaseCommandExecutor {
         boolean success = emailVerificationService.resetPasswordAfterRecovery(player, newPassword);
         if (success) {
             loginService.completeLogin(player);
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', plugin.i18n("recover_success")));
+            player.sendMessage(loginService.text(player, "login.recover.success"));
         } else {
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', plugin.i18n("recover_failed")));
+            player.sendMessage(loginService.text(player, "login.recover.failed"));
         }
     }
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(HelpLines.usage(ChatColor.translateAlternateColorCodes('&', plugin.i18n("help_recover"))));
-        sender.sendMessage(HelpLines.usage(ChatColor.translateAlternateColorCodes('&', plugin.i18n("help_recover_reset"))));
+        sender.sendMessage(loginService.text(sender, "login.help.recover"));
+        sender.sendMessage(loginService.text(sender, "login.help.recover_reset"));
     }
 }

@@ -4,6 +4,7 @@ main: com.ultikits.plugins.login.UltiLogin
 authors:
   - wisdommen
   - UltiKits Team
-api-version: 631
+api-version: 710
+source-language: zh
 identify-string: ultilogin
 loadAfter: []

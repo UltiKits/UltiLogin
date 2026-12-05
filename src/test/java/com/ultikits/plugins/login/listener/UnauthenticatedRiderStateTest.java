@@ -4,6 +4,11 @@ import com.ultikits.plugins.login.UltiLoginTestHelper;
 import com.ultikits.plugins.login.config.LoginConfig;
 import com.ultikits.plugins.login.service.LoginService;
 import com.ultikits.plugins.compat.login.MountProtectionListener;
+import com.ultikits.ultitools.scheduling.Scheduler;
+import com.ultikits.ultitools.scheduling.TaskContext;
+import com.ultikits.ultitools.scheduling.TaskHandle;
+import com.ultikits.ultitools.scheduling.Ticks;
+import com.ultikits.ultitools.testkit.time.TestTime;
 
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -20,6 +25,8 @@ import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -61,6 +68,15 @@ class UnauthenticatedRiderStateTest {
         world = server.addSimpleWorld("world");
 
         loginService = mock(LoginService.class);
+        Scheduler scheduler = mock(Scheduler.class);
+        TaskContext tasks = mock(TaskContext.class);
+        var owner = MockBukkit.createMockPlugin();
+        lenient().when(loginService.scheduler()).thenReturn(scheduler);
+        lenient().when(scheduler.entity(any())).thenReturn(tasks);
+        lenient().when(tasks.runLater(eq(Ticks.of(1)), any())).thenAnswer(call -> {
+            server.getScheduler().runTaskLater(owner, call.<Runnable>getArgument(1), 1L);
+            return mock(TaskHandle.class);
+        });
         LoginConfig config = UltiLoginTestHelper.createDefaultConfig();
         lenient().when(loginService.getConfig()).thenReturn(config);
         lenient().when(config.isGuiModeEnabled()).thenReturn(false);
@@ -104,7 +120,7 @@ class UnauthenticatedRiderStateTest {
         listener.onPlayerJoin(new PlayerJoinEvent(rider, "joined"));
         restoreMount();
 
-        server.getScheduler().performOneTick();
+        new TestTime(server).advanceTicks(1);
 
         assertThat(rider.isInsideVehicle()).as("the unauthenticated rider was taken off").isFalse();
         assertThat(cart.getPassengers()).as("the cart carries nobody").isEmpty();
@@ -115,7 +131,7 @@ class UnauthenticatedRiderStateTest {
     @DisplayName("After the join tick, mounting is refused")
     void afterTheJoinTickMountingIsRefused() {
         listener.onPlayerJoin(new PlayerJoinEvent(rider, "joined"));
-        server.getScheduler().performOneTick();
+        new TestTime(server).advanceTicks(1);
 
         EntityMountEvent event = new EntityMountEvent(rider, cart);
         new MountProtectionListener(listener).onEntityMount(event);
@@ -130,7 +146,7 @@ class UnauthenticatedRiderStateTest {
         listener.onPlayerJoin(new PlayerJoinEvent(rider, "joined"));
         restoreMount();
 
-        server.getScheduler().performOneTick();
+        new TestTime(server).advanceTicks(1);
 
         assertThat(rider.isInsideVehicle()).isTrue();
     }

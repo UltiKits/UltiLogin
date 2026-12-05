@@ -2,9 +2,6 @@ package com.ultikits.plugins.login.config;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.function.Function;
 
 import com.ultikits.ultitools.abstracts.AbstractConfigEntity;
 import com.ultikits.ultitools.annotations.ConfigEntity;
@@ -36,14 +33,14 @@ public class LoginConfig extends AbstractConfigEntity {
     // ==================== 基础设置 ====================
 
     @Range(min = 10, max = 600)
-    @ConfigEntry(path = "login-timeout", comment = "{login_config_comment_login_timeout}")
+    @ConfigEntry(path = "login-timeout", comment = "{login.config.comment.login.timeout}")
     private int loginTimeout = 60;
 
-    @ConfigEntry(path = "session-enabled", comment = "{login_config_comment_session_enabled}")
+    @ConfigEntry(path = "session-enabled", comment = "{login.config.comment.session.enabled}")
     private boolean sessionEnabled = true;
 
     @Range(min = 1, max = 1440)
-    @ConfigEntry(path = "session-timeout", comment = "{login_config_comment_session_timeout}")
+    @ConfigEntry(path = "session-timeout", comment = "{login.config.comment.session.timeout}")
     private int sessionTimeout = 30;
 
     // Shipped disabled (0): many players can share one public IP address (carrier-grade NAT, notably in
@@ -51,55 +48,55 @@ public class LoginConfig extends AbstractConfigEntity {
     // 2026-10-09). The default reaches only a file without this key; an existing value is never rewritten.
     // previousComments: the comment earlier versions wrote here, so an upgraded file gets the warning.
     @Range(min = 0, max = 100)
-    @ConfigEntry(path = "max-register-per-ip", comment = "{login_config_comment_max_register_per_ip}",
+    @ConfigEntry(path = "max-register-per-ip", comment = "{login.config.comment.max.register.per.ip}",
             previousComments = {"Maximum accounts that can be registered from one IP (0 = unlimited)",
                     "同一IP最大注册账户数（0为不限制）"})
     private int maxRegisterPerIp = 0;
     
     // ==================== GUI 模式设置 ====================
 
-    @ConfigEntry(path = "gui-mode.enabled", comment = "{login_config_comment_gui_mode_enabled}")
+    @ConfigEntry(path = "gui-mode.enabled", comment = "{login.config.comment.gui.mode.enabled}")
     private boolean guiModeEnabled = false;
 
     @Range(min = 1, max = 9)
-    @ConfigEntry(path = "gui-mode.password-length", comment = "{login_config_comment_gui_mode_password_length}")
+    @ConfigEntry(path = "gui-mode.password-length", comment = "{login.config.comment.gui.mode.password.length}")
     private int guiPasswordLength = 4;
 
     @NotEmpty
-    @ConfigEntry(path = "gui-mode.title-login", comment = "{login_config_comment_gui_mode_title_login}")
+    @ConfigEntry(path = "gui-mode.title-login", comment = "{login.config.comment.gui.mode.title.login}")
     private String guiLoginTitle = SHIPPED_GUI_LOGIN_TITLE;
 
     @NotEmpty
-    @ConfigEntry(path = "gui-mode.title-register", comment = "{login_config_comment_gui_mode_title_register}")
+    @ConfigEntry(path = "gui-mode.title-register", comment = "{login.config.comment.gui.mode.title.register}")
     private String guiRegisterTitle = SHIPPED_GUI_REGISTER_TITLE;
 
     @NotEmpty
-    @ConfigEntry(path = "gui-mode.title-confirm", comment = "{login_config_comment_gui_mode_title_confirm}")
+    @ConfigEntry(path = "gui-mode.title-confirm", comment = "{login.config.comment.gui.mode.title.confirm}")
     private String guiConfirmTitle = SHIPPED_GUI_CONFIRM_TITLE;
     
     // ==================== 命令模式密码设置 ====================
 
     @Range(min = 4, max = 32)
-    @ConfigEntry(path = "password.min-length", comment = "{login_config_comment_password_min_length}")
+    @ConfigEntry(path = "password.min-length", comment = "{login.config.comment.password.min.length}")
     private int minPasswordLength = 6;
 
     @Range(min = 6, max = 128)
-    @ConfigEntry(path = "password.max-length", comment = "{login_config_comment_password_max_length}")
+    @ConfigEntry(path = "password.max-length", comment = "{login.config.comment.password.max.length}")
     private int maxPasswordLength = 32;
     
     // ==================== 登录安全保护 ====================
 
     @Range(min = 0, max = 20)
-    @ConfigEntry(path = "security.max-login-attempts", comment = "{login_config_comment_security_max_login_attempts}")
+    @ConfigEntry(path = "security.max-login-attempts", comment = "{login.config.comment.security.max.login.attempts}")
     private int maxLoginAttempts = 5;
 
     @Range(min = 60, max = 86400)
-    @ConfigEntry(path = "security.lockout-duration", comment = "{login_config_comment_security_lockout_duration}")
+    @ConfigEntry(path = "security.lockout-duration", comment = "{login.config.comment.security.lockout.duration}")
     private int lockoutDuration = 900;
 
     // Only recognised shipped comments are refreshed; values and operator comments are never replaced.
     @NotEmpty
-    @ConfigEntry(path = "security.lockout-type", comment = "{login_config_comment_security_lockout_type}",
+    @ConfigEntry(path = "security.lockout-type", comment = "{login.config.comment.security.lockout.type}",
             previousComments = {"封禁类型：IP / UUID / BOTH",
                     "Lockout type: IP / UUID / BOTH. Failed logins are counted by the same key the type locks: IP counts and locks per IP address (accounts behind one address share the count, and one player's wrong passwords can lock the others out); UUID counts and locks per account; BOTH keeps both counts and locks the address when its count reaches the limit and the account when its own count does",
                     "封禁类型：IP / UUID / BOTH。失败次数按与封禁相同的键计数：IP 按 IP 地址计数并封禁（同一地址的账号共用计数，一名玩家输错密码可能把其他人一起锁住）；UUID 按账号计数并封禁；BOTH 两种计数都保留，地址的计数达到上限时封禁该地址，账号自己的计数达到上限时封禁该账号"})
@@ -144,30 +141,30 @@ public class LoginConfig extends AbstractConfigEntity {
     
     // ==================== 位置设置 ====================
 
-    @ConfigEntry(path = "spawn-location.enabled", comment = "{login_config_comment_spawn_location_enabled}")
+    @ConfigEntry(path = "spawn-location.enabled", comment = "{login.config.comment.spawn.location.enabled}")
     private boolean spawnLocationEnabled = false;
 
     @NotEmpty
-    @ConfigEntry(path = "spawn-location.world", comment = "{login_config_comment_spawn_location_world}")
+    @ConfigEntry(path = "spawn-location.world", comment = "{login.config.comment.spawn.location.world}")
     private String spawnWorld = "world";
 
-    @ConfigEntry(path = "spawn-location.x", comment = "{login_config_comment_spawn_location_x}")
+    @ConfigEntry(path = "spawn-location.x", comment = "{login.config.comment.spawn.location.x}")
     private double spawnX = 0;
 
     @Range(min = -64, max = 320)
-    @ConfigEntry(path = "spawn-location.y", comment = "{login_config_comment_spawn_location_y}")
+    @ConfigEntry(path = "spawn-location.y", comment = "{login.config.comment.spawn.location.y}")
     private double spawnY = 64;
 
-    @ConfigEntry(path = "spawn-location.z", comment = "{login_config_comment_spawn_location_z}")
+    @ConfigEntry(path = "spawn-location.z", comment = "{login.config.comment.spawn.location.z}")
     private double spawnZ = 0;
     
     // ==================== 其他设置 ====================
 
     @NotEmpty
-    @ConfigEntry(path = "allowed-commands", comment = "{login_config_comment_allowed_commands}")
+    @ConfigEntry(path = "allowed-commands", comment = "{login.config.comment.allowed.commands}")
     private List<String> allowedCommands = Arrays.asList("login", "l", "register", "reg", "panel", "regs", "recover");
 
-    @ConfigEntry(path = "blind-effect", comment = "{login_config_comment_blind_effect}")
+    @ConfigEntry(path = "blind-effect", comment = "{login.config.comment.blind.effect}")
     private boolean blindEffect = true;
 
     // ==================== UltiCloud 集成 ====================
@@ -178,100 +175,92 @@ public class LoginConfig extends AbstractConfigEntity {
     // ==================== 消息配置 ====================
 
     @NotEmpty
-    @ConfigEntry(path = "messages.register-prompt", comment = "{login_config_comment_messages_register_prompt}")
+    @ConfigEntry(path = "messages.register-prompt", comment = "{login.config.comment.messages.register.prompt}")
     private String registerPrompt = SHIPPED_REGISTER_PROMPT;
 
     @NotEmpty
-    @ConfigEntry(path = "messages.register-prompt-gui", comment = "{login_config_comment_messages_register_prompt_gui}")
+    @ConfigEntry(path = "messages.register-prompt-gui", comment = "{login.config.comment.messages.register.prompt.gui}")
     private String registerPromptGui = SHIPPED_REGISTER_PROMPT_GUI;
 
     @NotEmpty
-    @ConfigEntry(path = "messages.login-prompt", comment = "{login_config_comment_messages_login_prompt}")
+    @ConfigEntry(path = "messages.login-prompt", comment = "{login.config.comment.messages.login.prompt}")
     private String loginPrompt = SHIPPED_LOGIN_PROMPT;
 
     @NotEmpty
-    @ConfigEntry(path = "messages.login-prompt-gui", comment = "{login_config_comment_messages_login_prompt_gui}")
+    @ConfigEntry(path = "messages.login-prompt-gui", comment = "{login.config.comment.messages.login.prompt.gui}")
     private String loginPromptGui = SHIPPED_LOGIN_PROMPT_GUI;
 
     @NotEmpty
-    @ConfigEntry(path = "messages.register-success", comment = "{login_config_comment_messages_register_success}")
+    @ConfigEntry(path = "messages.register-success", comment = "{login.config.comment.messages.register.success}")
     private String registerSuccess = SHIPPED_REGISTER_SUCCESS;
 
     @NotEmpty
-    @ConfigEntry(path = "messages.login-success", comment = "{login_config_comment_messages_login_success}")
+    @ConfigEntry(path = "messages.login-success", comment = "{login.config.comment.messages.login.success}")
     private String loginSuccess = SHIPPED_LOGIN_SUCCESS;
 
     @NotEmpty
-    @ConfigEntry(path = "messages.already-logged", comment = "{login_config_comment_messages_already_logged}")
+    @ConfigEntry(path = "messages.already-logged", comment = "{login.config.comment.messages.already.logged}")
     private String alreadyLogged = SHIPPED_ALREADY_LOGGED;
 
     @NotEmpty
-    @ConfigEntry(path = "messages.not-registered", comment = "{login_config_comment_messages_not_registered}")
+    @ConfigEntry(path = "messages.not-registered", comment = "{login.config.comment.messages.not.registered}")
     private String notRegistered = SHIPPED_NOT_REGISTERED;
 
     @NotEmpty
-    @ConfigEntry(path = "messages.already-registered", comment = "{login_config_comment_messages_already_registered}")
+    @ConfigEntry(path = "messages.already-registered", comment = "{login.config.comment.messages.already.registered}")
     private String alreadyRegistered = SHIPPED_ALREADY_REGISTERED;
 
     @NotEmpty
-    @ConfigEntry(path = "messages.password-mismatch", comment = "{login_config_comment_messages_password_mismatch}")
+    @ConfigEntry(path = "messages.password-mismatch", comment = "{login.config.comment.messages.password.mismatch}")
     private String passwordMismatch = SHIPPED_PASSWORD_MISMATCH;
 
     @NotEmpty
-    @ConfigEntry(path = "messages.password-too-short", comment = "{login_config_comment_messages_password_too_short}")
+    @ConfigEntry(path = "messages.password-too-short", comment = "{login.config.comment.messages.password.too.short}")
     private String passwordTooShort = SHIPPED_PASSWORD_TOO_SHORT;
 
     @NotEmpty
-    @ConfigEntry(path = "messages.password-too-long", comment = "{login_config_comment_messages_password_too_long}")
+    @ConfigEntry(path = "messages.password-too-long", comment = "{login.config.comment.messages.password.too.long}")
     private String passwordTooLong = SHIPPED_PASSWORD_TOO_LONG;
 
     @NotEmpty
-    @ConfigEntry(path = "messages.timeout-kick", comment = "{login_config_comment_messages_timeout_kick}")
+    @ConfigEntry(path = "messages.timeout-kick", comment = "{login.config.comment.messages.timeout.kick}")
     private String timeoutKick = SHIPPED_TIMEOUT_KICK;
 
     @NotEmpty
-    @ConfigEntry(path = "messages.account-locked", comment = "{login_config_comment_messages_account_locked}")
+    @ConfigEntry(path = "messages.account-locked", comment = "{login.config.comment.messages.account.locked}")
     private String accountLocked = SHIPPED_ACCOUNT_LOCKED;
 
     @NotEmpty
-    @ConfigEntry(path = "messages.attempts-remaining", comment = "{login_config_comment_messages_attempts_remaining}")
+    @ConfigEntry(path = "messages.attempts-remaining", comment = "{login.config.comment.messages.attempts.remaining}")
     private String attemptsRemaining = SHIPPED_ATTEMPTS_REMAINING;
 
     @NotEmpty
-    @ConfigEntry(path = "messages.gui-password-invalid", comment = "{login_config_comment_messages_gui_password_invalid}")
+    @ConfigEntry(path = "messages.gui-password-invalid", comment = "{login.config.comment.messages.gui.password.invalid}")
     private String guiPasswordInvalid = SHIPPED_GUI_PASSWORD_INVALID;
 
     // ==================== 管理员消息 ====================
 
     @NotEmpty
-    @ConfigEntry(path = "messages.admin.password-reset", comment = "{login_config_comment_messages_admin_password_reset}")
+    @ConfigEntry(path = "messages.admin.password-reset", comment = "{login.config.comment.messages.admin.password.reset}")
     private String adminPasswordReset = SHIPPED_ADMIN_PASSWORD_RESET;
 
     @NotEmpty
-    @ConfigEntry(path = "messages.admin.force-login", comment = "{login_config_comment_messages_admin_force_login}")
+    @ConfigEntry(path = "messages.admin.force-login", comment = "{login.config.comment.messages.admin.force.login}")
     private String adminForceLogin = SHIPPED_ADMIN_FORCE_LOGIN;
 
     @NotEmpty
-    @ConfigEntry(path = "messages.admin.unregister", comment = "{login_config_comment_messages_admin_unregister}")
+    @ConfigEntry(path = "messages.admin.unregister", comment = "{login.config.comment.messages.admin.unregister}")
     private String adminUnregister = SHIPPED_ADMIN_UNREGISTER;
 
     @NotEmpty
-    @ConfigEntry(path = "messages.admin.player-not-found", comment = "{login_config_comment_messages_admin_player_not_found}")
+    @ConfigEntry(path = "messages.admin.player-not-found", comment = "{login.config.comment.messages.admin.player.not.found}")
     private String adminPlayerNotFound = SHIPPED_ADMIN_PLAYER_NOT_FOUND;
 
     @NotEmpty
-    @ConfigEntry(path = "messages.admin.account-not-found", comment = "{login_config_comment_messages_admin_account_not_found}")
+    @ConfigEntry(path = "messages.admin.account-not-found", comment = "{login.config.comment.messages.admin.account.not.found}")
     private String adminAccountNotFound = SHIPPED_ADMIN_ACCOUNT_NOT_FOUND;
     
     // ==================== Text defaults an earlier version shipped ====================
-    // Every GUI title and message below shipped one fixed Chinese default in every earlier version.
-    // Each is still the setting's Java default, which the framework writes for a missing key, and one
-    // of the values materializeText() recognises as built-in text in an operator's file; that method
-    // then writes the setting's colour code plus the language file's text in the server's language
-    // (maintainer decision 2026-09-25, UltiKits/UltiLogin#20). The colour stays the module's because a
-    // language file extracted by an earlier version holds the same keys with the same words and no
-    // colour codes, and an upgraded install reads that file first.
-
     /** The default every earlier version shipped for {@code gui-mode.title-login}; the Java default, compared byte for byte. */
     static final String SHIPPED_GUI_LOGIN_TITLE = "&6请输入密码";
 
@@ -348,65 +337,6 @@ public class LoginConfig extends AbstractConfigEntity {
         super(CONFIG_FILE);
     }
 
-    /**
-     * Writes every GUI title and message in the server's language (maintainer decision 2026-09-25,
-     * UltiKits/UltiLogin#20): each setting whose value is still built-in text -- the default an earlier
-     * version shipped, or its colour code plus this jar's text for it in any language -- and differs
-     * from the current text is replaced with its colour code plus {@code text}'s current text, when that
-     * text fits the setting's own limits. Any other value is the operator's and is kept. Idempotent.
-     * Must run after the module's language is loaded ({@code registerSelf()} and {@code onReload()}),
-     * never from a change listener; the caller saves the file when this returns {@code true}.
-     *
-     * @param text catalogue key to text in the server's language, from this jar's own catalogue
-     *             ({@code ConfigTextDefaults#jarLanguage}), so every value written is in the tracked set
-     * @return whether any value was rewritten
-     */
-    public boolean materializeText(Function<String, String> text) {
-        Map<String, Map<String, String>> jar = ConfigTextDefaults.jarCatalogues(LoginConfig.class);
-        boolean[] changed = {false};
-        guiLoginTitle = follow("guiLoginTitle", guiLoginTitle, text, jar, "&6", "gui_enter_password", SHIPPED_GUI_LOGIN_TITLE, changed);
-        guiRegisterTitle = follow("guiRegisterTitle", guiRegisterTitle, text, jar, "&6", "gui_set_password", SHIPPED_GUI_REGISTER_TITLE, changed);
-        guiConfirmTitle = follow("guiConfirmTitle", guiConfirmTitle, text, jar, "&6", "gui_confirm_password", SHIPPED_GUI_CONFIRM_TITLE, changed);
-        registerPrompt = follow("registerPrompt", registerPrompt, text, jar, "&e", "register_prompt", SHIPPED_REGISTER_PROMPT, changed);
-        registerPromptGui = follow("registerPromptGui", registerPromptGui, text, jar, "&e", "register_prompt_gui", SHIPPED_REGISTER_PROMPT_GUI, changed);
-        loginPrompt = follow("loginPrompt", loginPrompt, text, jar, "&e", "login_prompt", SHIPPED_LOGIN_PROMPT, changed);
-        loginPromptGui = follow("loginPromptGui", loginPromptGui, text, jar, "&e", "login_prompt_gui", SHIPPED_LOGIN_PROMPT_GUI, changed);
-        registerSuccess = follow("registerSuccess", registerSuccess, text, jar, "&a", "register_success", SHIPPED_REGISTER_SUCCESS, changed);
-        loginSuccess = follow("loginSuccess", loginSuccess, text, jar, "&a", "login_success", SHIPPED_LOGIN_SUCCESS, changed);
-        alreadyLogged = follow("alreadyLogged", alreadyLogged, text, jar, "&e", "already_logged", SHIPPED_ALREADY_LOGGED, changed);
-        notRegistered = follow("notRegistered", notRegistered, text, jar, "&c", "not_registered", SHIPPED_NOT_REGISTERED, changed);
-        alreadyRegistered = follow("alreadyRegistered", alreadyRegistered, text, jar, "&c", "already_registered", SHIPPED_ALREADY_REGISTERED, changed);
-        passwordMismatch = follow("passwordMismatch", passwordMismatch, text, jar, "&c", "password_mismatch", SHIPPED_PASSWORD_MISMATCH, changed);
-        passwordTooShort = follow("passwordTooShort", passwordTooShort, text, jar, "&c", "password_too_short", SHIPPED_PASSWORD_TOO_SHORT, changed);
-        passwordTooLong = follow("passwordTooLong", passwordTooLong, text, jar, "&c", "password_too_long", SHIPPED_PASSWORD_TOO_LONG, changed);
-        timeoutKick = follow("timeoutKick", timeoutKick, text, jar, "&c", "timeout_kick", SHIPPED_TIMEOUT_KICK, changed);
-        accountLocked = follow("accountLocked", accountLocked, text, jar, "&c", "account_locked", SHIPPED_ACCOUNT_LOCKED, changed);
-        attemptsRemaining = follow("attemptsRemaining", attemptsRemaining, text, jar, "&c", "attempts_remaining", SHIPPED_ATTEMPTS_REMAINING, changed);
-        guiPasswordInvalid = follow("guiPasswordInvalid", guiPasswordInvalid, text, jar, "&c", "gui_password_invalid", SHIPPED_GUI_PASSWORD_INVALID, changed);
-        adminPasswordReset = follow("adminPasswordReset", adminPasswordReset, text, jar, "&a", "admin_password_reset", SHIPPED_ADMIN_PASSWORD_RESET, changed);
-        adminForceLogin = follow("adminForceLogin", adminForceLogin, text, jar, "&a", "admin_force_login", SHIPPED_ADMIN_FORCE_LOGIN, changed);
-        adminUnregister = follow("adminUnregister", adminUnregister, text, jar, "&a", "admin_unregister", SHIPPED_ADMIN_UNREGISTER, changed);
-        adminPlayerNotFound = follow("adminPlayerNotFound", adminPlayerNotFound, text, jar, "&c", "admin_player_not_found", SHIPPED_ADMIN_PLAYER_NOT_FOUND, changed);
-        adminAccountNotFound = follow("adminAccountNotFound", adminAccountNotFound, text, jar, "&c", "admin_account_not_found", SHIPPED_ADMIN_ACCOUNT_NOT_FOUND, changed);
-        return changed[0];
-    }
-
-    /**
-     * {@code value}, or {@code prefix} plus {@code text}'s current text for {@code key} when
-     * {@code value} is still built-in text other than that and the new text fits {@code field}'s
-     * constraints; sets {@code changed[0]} when it replaces.
-     */
-    private static String follow(String field, String value, Function<String, String> text,
-                                 Map<String, Map<String, String>> jar, String prefix, String key, String shipped,
-                                 boolean[] changed) {
-        String result = ConfigTextDefaults.materialize(LoginConfig.class, field, value,
-                ConfigTextDefaults.currentText(text, prefix, key), ConfigTextDefaults.tracked(jar, prefix, key, shipped));
-        if (!Objects.equals(result, value)) {
-            changed[0] = true;
-        }
-        return result;
-    }
-    
     /**
      * Get the effective password min length based on mode.
      * GUI mode uses guiPasswordLength, command mode uses minPasswordLength.

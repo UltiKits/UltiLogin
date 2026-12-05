@@ -2,18 +2,18 @@ package com.ultikits.plugins.login.config;
 
 import com.ultikits.plugins.login.UltiLogin;
 import com.ultikits.plugins.login.i18n.CatalogueText;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
-import com.ultikits.ultitools.interfaces.impl.logger.PluginLogger;
+import com.ultikits.ultitools.UltiTools;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.Answers;
 
-import java.io.File;
-import java.lang.reflect.Method;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,14 +21,16 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import java.util.regex.Matcher;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.Mockito.*;
 
 /** Real framework initialisation, not a mock of config reads or writes. */
 @DisplayName("BOTH default and byte-preserving configuration upgrades")
+@UltiToolsTest(UltiLogin.class)
 class LockoutTypeDefaultTest {
     private static final String KEY = "security.lockout-type";
     private static final String COMMENT_KEY = "login_config_comment_security_lockout_type";
@@ -36,31 +38,35 @@ class LockoutTypeDefaultTest {
     private static final String OLD_EN = "Lockout type: IP / UUID / BOTH. Failed logins are counted by the same key the type locks: IP counts and locks per IP address (accounts behind one address share the count, and one player's wrong passwords can lock the others out); UUID counts and locks per account; BOTH keeps both counts and locks the address when its count reaches the limit and the account when its own count does";
     private static final String OLD_ZH = "封禁类型：IP / UUID / BOTH。失败次数按与封禁相同的键计数：IP 按 IP 地址计数并封禁（同一地址的账号共用计数，一名玩家输错密码可能把其他人一起锁住）；UUID 按账号计数并封禁；BOTH 两种计数都保留，地址的计数达到上限时封禁该地址，账号自己的计数达到上限时封禁该账号";
 
-    @TempDir Path tempDir;
-    private UltiToolsPlugin plugin;
-    private final PluginLogger logger = mock(PluginLogger.class);
+    @Autowired private UltiLogin module;
+    private ConfigDiskFixture files;
+    private boolean fresh;
 
-    private Path file() { return tempDir.resolve(LoginConfig.CONFIG_FILE); }
+    @BeforeEach
+    void setUp() throws IOException {
+        files = new ConfigDiskFixture(module);
+        fresh = true;
+    }
+
+    @AfterEach
+    void tearDown() throws IOException {
+        if (files != null) {
+            files.close();
+        }
+    }
+
+    private Path file() { return files.file(LoginConfig.CONFIG_FILE); }
     private String read() throws Exception { return new String(Files.readAllBytes(file()), StandardCharsets.UTF_8); }
     private void write(String text) throws Exception { Files.write(file(), text.getBytes(StandardCharsets.UTF_8)); }
     private byte[] sha256() throws Exception { return MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file())); }
 
     private LoginConfig load(String language) throws Exception {
-        Files.createDirectories(file().getParent());
-        LoginConfig config = new LoginConfig();
-        plugin = mock(UltiLogin.class, invocation -> {
-            String name = invocation.getMethod().getName();
-            if ("shippedCatalogueTexts".equals(name)) { return invocation.callRealMethod(); }
-            if ("getConfigFolder".equals(name)) { return tempDir.toString(); }
-            if ("getConfigFile".equals(name)) { return new File(tempDir.toFile(), invocation.<String>getArgument(0)); }
-            if ("i18n".equals(name)) { return CatalogueText.answer(language).answer(invocation); }
-            if ("getPluginName".equals(name)) { return "UltiLogin"; }
-            if ("getLogger".equals(name)) { return logger; }
-            if ("getConfig".equals(name)) { return config; }
-            return Answers.RETURNS_DEFAULTS.answer(invocation);
-        });
-        config.init(plugin);
-        return config;
+        files.useLanguage(language);
+        if (fresh) {
+            Files.delete(file());
+            fresh = false;
+        }
+        return files.load(new LoginConfig());
     }
 
     private static YamlConfiguration yaml(String text) throws Exception {
@@ -129,14 +135,28 @@ class LockoutTypeDefaultTest {
         load("en");
         write(value(read(), "ADDRESS"));
         byte[] before = sha256();
-        LoginConfig config = load("en");
+        List<String> warnings = new ArrayList<>();
+        Handler capture = new Handler() {
+            @Override public void publish(LogRecord record) {
+                if (record.getLevel().equals(Level.WARNING)) {
+                    warnings.add(record.getMessage());
+                }
+            }
+            @Override public void flush() { }
+            @Override public void close() { }
+        };
+        var logger = UltiTools.getInstance().getLogger();
+        logger.addHandler(capture);
+        try {
+            module.reloadSelf();
+        } finally {
+            logger.removeHandler(capture);
+        }
+        LoginConfig config = module.getConfig(LoginConfig.class);
         assertThat(config.getLockoutType()).isEqualTo("ADDRESS");
         assertThat(LoginConfig.lockoutTypeOrDefault(config.getLockoutType())).isEqualTo("BOTH");
-        Method warning = UltiLogin.class.getDeclaredMethod("warnAboutUnusableLockoutType");
-        warning.setAccessible(true);
-        warning.invoke(plugin);
-        verify(logger).warn(argThat((String message) -> message.contains("'ADDRESS'")
-                && message.contains("the default, BOTH")));
+        assertThat(warnings).anyMatch(message -> message.contains("'ADDRESS'")
+                && message.contains("the default, BOTH"));
         assertThat(sha256()).isEqualTo(before);
         load("en");
         assertThat(sha256()).isEqualTo(before);

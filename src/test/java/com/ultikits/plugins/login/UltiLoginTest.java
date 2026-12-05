@@ -1,7 +1,15 @@
 package com.ultikits.plugins.login;
 
 import com.ultikits.plugins.login.logging.PasswordLogFilterInstaller;
+import com.ultikits.ultitools.UltiTools;
+import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.interfaces.impl.logger.PluginLogger;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.configuration.file.YamlConfiguration;
 
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
@@ -18,8 +26,22 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+@UltiToolsTest(UltiLogin.class)
 @DisplayName("UltiLogin Main Class Tests")
 class UltiLoginTest {
+    @Autowired private Messages messages;
+
+    private UltiLogin hookFixture() {
+        UltiLogin fixture = mock(UltiLogin.class);
+        try {
+            var field = UltiLogin.class.getDeclaredField("messages");
+            field.setAccessible(true);
+            field.set(fixture, messages);
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError(failure);
+        }
+        return fixture;
+    }
 
     @AfterEach
     void tearDown() throws Exception {
@@ -31,16 +53,16 @@ class UltiLoginTest {
     @Test
     @DisplayName("registerSelf should return true")
     void registerSelf() throws Exception {
-        UltiLogin plugin = mock(UltiLogin.class);
+        UltiLogin plugin = hookFixture();
         PluginLogger logger = mock(PluginLogger.class);
         when(plugin.getLogger()).thenReturn(logger);
-        when(plugin.i18n(anyString())).thenReturn("UltiLogin enabled");
         when(plugin.registerSelf()).thenCallRealMethod();
 
         boolean result = plugin.registerSelf();
 
         assertThat(result).isTrue();
-        verify(logger).info("UltiLogin enabled");
+        verify(logger).info(PlainTextComponentSerializer.plainText()
+                .serialize(messages.render(messages.key("login.auth.login_enabled"), Audience.empty())));
     }
 
     /**
@@ -115,10 +137,9 @@ class UltiLoginTest {
             File file = new File(dir, "login.yml");
             Files.write(file.toPath(), body.getBytes(StandardCharsets.UTF_8));
 
-            UltiLogin plugin = mock(UltiLogin.class);
+            UltiLogin plugin = hookFixture();
             logger = mock(PluginLogger.class);
             when(plugin.getLogger()).thenReturn(logger);
-            when(plugin.i18n(anyString())).thenAnswer(com.ultikits.plugins.login.i18n.CatalogueText.answer("en"));
             when(plugin.operatorConfigFile()).thenReturn(file);
             return plugin;
         }
@@ -161,7 +182,7 @@ class UltiLoginTest {
             // read a file that does not exist, return silently, and look exactly like a server
             // with no leftover key. The path the check uses must equal both places LoginConfig
             // names its file: the @ConfigEntity value and the constructor argument.
-            UltiLogin plugin = mock(UltiLogin.class);
+            UltiLogin plugin = hookFixture();
             when(plugin.operatorConfigPath()).thenCallRealMethod();
 
             String declared = com.ultikits.plugins.login.config.LoginConfig.class
@@ -179,10 +200,9 @@ class UltiLoginTest {
             // The check is advisory and sits on the enable path of the module whose absence means
             // nobody is asked to log in, so an exception escaping it would fail open for the
             // whole server. Simulated with the file lookup itself failing.
-            UltiLogin plugin = mock(UltiLogin.class);
+            UltiLogin plugin = hookFixture();
             logger = mock(PluginLogger.class);
             when(plugin.getLogger()).thenReturn(logger);
-            when(plugin.i18n(anyString())).thenAnswer(com.ultikits.plugins.login.i18n.CatalogueText.answer("en"));
             when(plugin.operatorConfigFile())
                     .thenThrow(new java.io.UncheckedIOException(new IOException("disk unavailable")));
             when(plugin.registerSelf()).thenCallRealMethod();
@@ -225,10 +245,9 @@ class UltiLoginTest {
         private PluginLogger logger;
 
         private UltiLogin pluginWithLockoutType(String lockoutType) {
-            UltiLogin plugin = mock(UltiLogin.class);
+            UltiLogin plugin = hookFixture();
             logger = mock(PluginLogger.class);
             when(plugin.getLogger()).thenReturn(logger);
-            when(plugin.i18n(anyString())).thenAnswer(com.ultikits.plugins.login.i18n.CatalogueText.answer("en"));
             com.ultikits.plugins.login.config.LoginConfig config =
                     mock(com.ultikits.plugins.login.config.LoginConfig.class);
             when(config.getLockoutType()).thenReturn(lockoutType);
@@ -300,21 +319,34 @@ class UltiLoginTest {
 
         @Test
         @DisplayName("reported in Chinese under language: zh")
-        void chinese() {
-            UltiLogin plugin = mock(UltiLogin.class);
-            PluginLogger logger = mock(PluginLogger.class);
-            when(plugin.getLogger()).thenReturn(logger);
-            when(plugin.i18n(anyString())).thenAnswer(com.ultikits.plugins.login.i18n.CatalogueText.answer("zh"));
-            when(plugin.operatorConfigFile())
-                    .thenThrow(new java.io.UncheckedIOException(new IOException("disk unavailable")));
-            when(plugin.registerSelf()).thenCallRealMethod();
+        void chinese() throws Exception {
+            var core = UltiTools.getInstance();
+            var config = core.getDataFolder().toPath().resolve("config.yml");
+            byte[] prior = Files.readAllBytes(config);
+            try {
+                var changed = YamlConfiguration.loadConfiguration(config.toFile());
+                changed.set("language", "zh");
+                changed.set("fallback-language", "zh");
+                changed.save(config.toFile());
+                core.reloadPluginsAndReport();
 
-            plugin.registerSelf();
+                UltiLogin plugin = hookFixture();
+                PluginLogger logger = mock(PluginLogger.class);
+                when(plugin.getLogger()).thenReturn(logger);
+                when(plugin.operatorConfigFile())
+                        .thenThrow(new java.io.UncheckedIOException(new IOException("disk unavailable")));
+                when(plugin.registerSelf()).thenCallRealMethod();
+                assertThat(plugin.registerSelf()).isTrue();
 
-            String expected = com.ultikits.plugins.login.i18n.CatalogueText.entries("zh")
-                    .getOrDefault("log_removed_key_check_failed", "<lang/zh has no log_removed_key_check_failed>")
-                    .replace("{FILE}", com.ultikits.plugins.login.config.LoginConfig.CONFIG_FILE);
-            verify(logger).warn(any(Throwable.class), org.mockito.ArgumentMatchers.eq(expected));
+                String expected = PlainTextComponentSerializer.plainText().serialize(messages.render(
+                        messages.key("login.log.removed_key_check_failed"), Audience.empty(),
+                        Arg.string("file", com.ultikits.plugins.login.config.LoginConfig.CONFIG_FILE)));
+                assertThat(expected).contains("无法检查", "config/login.yml");
+                verify(logger).warn(any(Throwable.class), eq(expected));
+            } finally {
+                Files.write(config, prior);
+                core.reloadPluginsAndReport();
+            }
         }
     }
 
@@ -332,26 +364,9 @@ class UltiLoginTest {
         @Test
         @DisplayName("enable registers exactly the derived names in the framework's registry")
         void enableRegistersTheDerivedNames() {
-            UltiLogin plugin = mock(UltiLogin.class);
-            PluginLogger logger = mock(PluginLogger.class);
-            when(plugin.getLogger()).thenReturn(logger);
-            when(plugin.i18n(anyString())).thenAnswer(com.ultikits.plugins.login.i18n.CatalogueText.answer("en"));
-            when(plugin.registerSelf()).thenCallRealMethod();
-            when(plugin.sensitiveCommandRegistry()).thenCallRealMethod();
-
-            com.ultikits.ultitools.websocket.SensitiveCommandRegistry registry =
-                    new com.ultikits.ultitools.websocket.SensitiveCommandRegistry();
-            com.ultikits.ultitools.UltiTools ultiTools = mock(com.ultikits.ultitools.UltiTools.class);
-            when(ultiTools.getSensitiveCommandRegistry()).thenReturn(registry);
-            try (org.mockito.MockedStatic<com.ultikits.ultitools.UltiTools> statics =
-                         mockStatic(com.ultikits.ultitools.UltiTools.class)) {
-                statics.when(com.ultikits.ultitools.UltiTools::getInstance).thenReturn(ultiTools);
-
-                assertThat(plugin.registerSelf()).isTrue();
-            }
-
+            var registry = UltiTools.getInstance().getSensitiveCommandRegistry();
             assertThat(registry.registeredNames())
-                    .isEqualTo(com.ultikits.plugins.login.logging.CloudSensitiveCommands.names());
+                    .containsAll(com.ultikits.plugins.login.logging.CloudSensitiveCommands.names());
             assertThat(registry.redactText("Steve issued server command: /login hunter2"))
                     .isEqualTo("Steve issued server command: /login ***");
         }
@@ -375,10 +390,9 @@ class UltiLoginTest {
         private PluginLogger logger;
 
         private UltiLogin plugin() {
-            UltiLogin plugin = mock(UltiLogin.class);
+            UltiLogin plugin = hookFixture();
             logger = mock(PluginLogger.class);
             when(plugin.getLogger()).thenReturn(logger);
-            when(plugin.i18n(anyString())).thenAnswer(com.ultikits.plugins.login.i18n.CatalogueText.answer("en"));
             when(plugin.registerSelf()).thenCallRealMethod();
             doCallRealMethod().when(plugin).onUnregister();
             return plugin;

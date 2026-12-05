@@ -1,16 +1,17 @@
 package com.ultikits.plugins.login.listener;
 
+import com.ultikits.plugins.login.config.ConfigTextDefaults;
+import com.ultikits.plugins.login.gui.CredentialGuiPage;
 import com.ultikits.plugins.login.gui.LoginGUIPage;
 import com.ultikits.plugins.login.gui.RegisterGUIPage;
 import com.ultikits.plugins.login.service.LoginService;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.annotations.EventListener;
-
-import mc.obliviate.inventory.Gui;
-import mc.obliviate.inventory.InventoryAPI;
+import com.ultikits.ultitools.scheduling.Ticks;
+import com.ultikits.ultitools.text.Arg;
+import io.papermc.paper.event.player.AsyncChatEvent;
 
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.util.BoundingBox;
@@ -55,7 +56,7 @@ import java.util.UUID;
  * <p>
  * That is what UltiKits/UltiLogin#24 reported: an unauthenticated player could still equip an item
  * onto an armor stand even though {@link PlayerInteractEntityEvent} was handled. Measured in the
- * {@code paper-api} this module compiles against (1.21.11-R0.1-SNAPSHOT, {@code javap -p}):
+ * historical {@code paper-api} 1.21.11-R0.1-SNAPSHOT ({@code javap -p}):
  * {@link PlayerInteractEntityEvent}, {@link PlayerInteractAtEntityEvent} and
  * {@link PlayerArmorStandManipulateEvent} each declare their own {@code HANDLER_LIST}, and the
  * latter two extend {@link PlayerInteractEntityEvent} <em>directly</em> — they are siblings, not a
@@ -164,7 +165,7 @@ public class LoginProtectionListener implements Listener {
         // the restore. Leave this connection exempt until the next tick, then dismount it instead
         // of refusing the restore (which would make Paper discard the vehicle and its riders).
         UUID joining = player.getUniqueId();
-        Bukkit.getScheduler().runTaskLater(bukkitPlugin, () -> {
+        loginService.scheduler().entity(player).runLater(Ticks.of(1), () -> {
             // A stale task must neither promote nor dismount an old connection sharing this UUID.
             if (Bukkit.getPlayer(joining) != player) {
                 return;
@@ -173,13 +174,13 @@ public class LoginProtectionListener implements Listener {
             if (player.isInsideVehicle() && shouldCancel(player)) {
                 player.leaveVehicle();
             }
-        }, 1L);
+        });
         // Register the end of the window even if a join-time account/session lookup fails.
         loginService.onPlayerJoin(player);
 
         // Open GUI if enabled (with delay for proper loading)
         if (loginService.getConfig().isGuiModeEnabled()) {
-            Bukkit.getScheduler().runTaskLater(bukkitPlugin, () -> {
+            loginService.scheduler().entity(player).runLater(Ticks.of(20), () -> {
                 if (player.isOnline() && !loginService.isLoggedIn(player.getUniqueId())) {
                     // Check if already has valid session (handled in onPlayerJoin)
                     if (loginService.hasValidSession(player)) {
@@ -197,7 +198,7 @@ public class LoginProtectionListener implements Listener {
                         RegisterGUIPage.open(player, plugin, loginService);
                     }
                 }
-            }, 20L); // 1 second delay for compatibility with skin plugins
+            }); // 1 second delay for compatibility with skin plugins
         }
     }
     
@@ -385,11 +386,24 @@ public class LoginProtectionListener implements Listener {
         }
     }
 
+    /**
+     * Keep the legacy guard so Paper 26.3's legacy chat consumers see cancellation before the
+     * modern event is dispatched. Cancelling AsyncChatDecorateEvent only discards decoration;
+     * it does not stop the chat message. This handler alone issues the authentication prompt.
+     */
+    @SuppressWarnings("deprecation")
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerChat(AsyncPlayerChatEvent event) {
         if (shouldCancel(event.getPlayer())) {
             event.setCancelled(true);
             sendLoginPrompt(event.getPlayer());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onModernPlayerChat(AsyncChatEvent event) {
+        if (shouldCancel(event.getPlayer())) {
+            event.setCancelled(true);
         }
     }
     
@@ -433,7 +447,7 @@ public class LoginProtectionListener implements Listener {
             Player player = (Player) event.getWhoClicked();
             if (shouldCancel(player)) {
                 Inventory top = event.getView().getTopInventory();
-                boolean inCredentialGui = isCredentialGuiInventory(player, top)
+                boolean inCredentialGui = CredentialGuiPage.owns(player, top)
                         && top.equals(event.getClickedInventory());
                 if (!inCredentialGui) {
                     event.setCancelled(true);
@@ -456,10 +470,7 @@ public class LoginProtectionListener implements Listener {
      * a non-empty cursor, and the only way to load the cursor is a pick-up click: with {@code
      * gui-mode.enabled: false} (the shipped default) {@link #onInventoryClick} refuses every click,
      * so the cursor can never be loaded; with it {@code true} the click is allowed inside the
-     * credential GUI, but obliviate-invs cancels <em>every</em> drag while one of its GUIs is open
-     * ({@code InvListener#onDrag} is {@code setCancelled(!gui.onDrag(event))} and the default
-     * {@code onDrag} returns {@code false}). So it is refused explicitly rather than left resting on
-     * the expectation that the click guard and a third-party library make it unreachable. It is now
+     * credential GUI, but dragging is always refused explicitly rather than relying on the cursor remaining empty. It is now
      * the only handler here in that register: {@link #onPlayerEditBook} was its peer until a
      * real-server run measured that premise and disproved it.
      * <p>
@@ -478,35 +489,6 @@ public class LoginProtectionListener implements Listener {
     }
 
     /**
-     * Whether {@code inventory} is the inventory of the credential GUI {@code player} currently has
-     * open: the GUI library's current GUI for the player is a {@link LoginGUIPage} or
-     * {@link RegisterGUIPage}, and {@code inventory} is that page's own inventory
-     * (UltiKits/UltiLogin#35).
-     * <p>
-     * The GUI library registers a page as the player's current GUI before it opens the page's
-     * inventory ({@code Gui#open()} in obliviate-invs 4.3.0, read with {@code javap -c}: the
-     * {@code HashMap#put} into {@code InventoryAPI#getPlayers()} at offset 64 precedes
-     * {@code Player#openInventory} at offset 126), so this already holds when the page's own
-     * {@code InventoryOpenEvent} fires. The page's inventory has no holder ({@code createInventory}
-     * is passed {@code null}), which is why the holder cannot be used instead.
-     * <p>
-     * It replaced a comparison of the view's title with the three configured titles
-     * (UltiKits/UltiLogin#20), and before that a test for three Chinese words in the title.
-     */
-    private static boolean isCredentialGuiInventory(Player player, Inventory inventory) {
-        if (inventory == null) {
-            return false;
-        }
-        InventoryAPI api = InventoryAPI.getInstance();
-        if (api == null) {
-            return false;
-        }
-        Gui gui = api.getPlayersCurrentGui(player);
-        return (gui instanceof LoginGUIPage || gui instanceof RegisterGUIPage)
-                && inventory.equals(gui.getInventory());
-    }
-
-    /**
      * Cancel an inventory open for an unauthenticated player unless it is the credential GUI's own
      * inventory, decided by identity as in {@link #onInventoryClick} (UltiKits/UltiLogin#35).
      */
@@ -515,7 +497,7 @@ public class LoginProtectionListener implements Listener {
         if (event.getPlayer() instanceof Player) {
             Player player = (Player) event.getPlayer();
             if (shouldCancel(player)
-                    && !isCredentialGuiInventory(player, event.getInventory())) {
+                    && !CredentialGuiPage.owns(player, event.getInventory())) {
                 event.setCancelled(true);
             }
         }
@@ -534,9 +516,8 @@ public class LoginProtectionListener implements Listener {
     /**
      * Cancel a precise-position entity interaction ("interact at") for an unauthenticated player.
      * <p>
-     * {@link PlayerInteractAtEntityEvent} extends {@link PlayerInteractEntityEvent} but declares its
-     * own {@code HandlerList}, so {@link #onPlayerInteractEntity} never receives it
-     * (UltiKits/UltiLogin#24 — see this class's javadoc for the dispatch rule).
+     * Paper 26.3 dispatches this event through the ordinary interaction handler list. Retain
+     * the dedicated guard from UltiKits/UltiLogin#24; cancelling twice is idempotent.
      */
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerInteractAtEntity(PlayerInteractAtEntityEvent event) {
@@ -548,8 +529,8 @@ public class LoginProtectionListener implements Listener {
      * UltiKits/UltiLogin#24 was reported against.
      * <p>
      * {@link PlayerArmorStandManipulateEvent} is a sibling of {@link PlayerInteractAtEntityEvent},
-     * not a subclass of it: both extend {@link PlayerInteractEntityEvent} directly and both declare
-     * their own {@code HandlerList}. Cancelling the interact-at event above therefore does not make
+     * not a subclass of it, and still declares its own {@code HandlerList} on Paper 26.3.
+     * Cancelling the interact-at event above therefore does not make
      * this handler redundant — it would only stop the equip when the server happens to fire
      * interact-at first, which is a behavioural assumption about the server rather than a structural
      * guarantee. This handler is what closes the reported hole.
@@ -758,15 +739,14 @@ public class LoginProtectionListener implements Listener {
             LoginService loginService, Plugin bukkitPlugin) {
         if (loginService.getConfig().isGuiModeEnabled()) {
             // Reopen GUI
-            dispatchOnMainThread(player, plugin, bukkitPlugin, () -> {
+            dispatchOnMainThread(player, plugin, bukkitPlugin, loginService, () -> {
                 if (player.isOnline() && !loginService.isLoggedIn(player.getUniqueId())) {
                     UUID uuid = player.getUniqueId();
                     // An account created on the web has no game password, so the number pad can
                     // never succeed and would keep the player from typing /panel: tell them to
                     // log in with /panel and set a backup password (maintainer decision 2026-10-09).
                     if (loginService.isRegistered(uuid) && loginService.hasNoGamePassword(uuid)) {
-                        player.sendMessage(ChatColor.translateAlternateColorCodes('&',
-                            loginService.i18n("login_no_game_password_backup")));
+                        player.sendMessage(loginService.text(player, "login.auth.login_no_game_password_backup"));
                         return;
                     }
                     // Mark this player as mid-transition before opening the new credential GUI.
@@ -797,10 +777,10 @@ public class LoginProtectionListener implements Listener {
             });
         } else {
             // Send text prompt
-            dispatchOnMainThread(player, plugin, bukkitPlugin, () -> {
+            dispatchOnMainThread(player, plugin, bukkitPlugin, loginService, () -> {
                 // Unlike the GUI branch above, this queued callback used to send
                 // unconditionally, with no re-check of the player's state at execution time.
-                // AsyncPlayerChatEvent already runs off the main thread, so this callback is
+                // AsyncPlayerChatEvent from a chat packet runs off the main thread, so this callback is
                 // *always* queued for a later tick here, not just occasionally -- if the player
                 // was force-logged-in (or otherwise authenticated) in the gap between queuing
                 // and this tick, it still sent the login/register instruction to an
@@ -811,14 +791,11 @@ public class LoginProtectionListener implements Listener {
                     if (loginService.isRegistered(uuid) && loginService.hasNoGamePassword(uuid)) {
                         // No password can match an account created on the web: point it at /panel
                         // and the backup password, as the GUI branch does.
-                        player.sendMessage(ChatColor.translateAlternateColorCodes('&',
-                            loginService.i18n("login_no_game_password_backup")));
+                        player.sendMessage(loginService.text(player, "login.auth.login_no_game_password_backup"));
                     } else if (loginService.isRegistered(uuid)) {
-                        player.sendMessage(ChatColor.translateAlternateColorCodes('&',
-                            loginService.getConfig().getLoginPrompt()));
+                        player.sendMessage(loginService.text(player, ConfigTextDefaults.LOGIN_PROMPT));
                     } else {
-                        player.sendMessage(ChatColor.translateAlternateColorCodes('&',
-                            loginService.getConfig().getRegisterPrompt()));
+                        player.sendMessage(loginService.text(player, ConfigTextDefaults.REGISTER_PROMPT));
                     }
                 }
             });
@@ -826,11 +803,11 @@ public class LoginProtectionListener implements Listener {
     }
 
     /**
-     * Run {@code task} on the main thread, without letting {@link Bukkit#getScheduler()}'s
+     * Run {@code task} on the main thread, without letting the scheduling API's
      * unchecked exception on a disabling plugin escape to the caller.
      * <p>
      * Both branches of {@link #presentCredentialPrompt} call {@code
-     * Bukkit.getScheduler().runTask(bukkitPlugin, ...)} unconditionally. Bukkit's scheduler
+     * TaskContext.run(...)} unconditionally. Bukkit's scheduler
      * validates {@code plugin.isEnabled()} before accepting a task and throws an unchecked
      * exception if the owning plugin is disabled at the moment {@code runTask} is called -- and
      * nothing upstream of this method (including {@code LoginService.invalidateSession}/{@code
@@ -842,8 +819,7 @@ public class LoginProtectionListener implements Listener {
      *   of latency for no safety benefit, and this is also what keeps a caller that is already the
      *   main thread from having to depend on the scheduler validating {@code bukkitPlugin} at
      *   all.</li>
-     *   <li>Off the main thread and {@code bukkitPlugin} is still enabled -- schedule via {@link
-     *   Bukkit#getScheduler()}{@code .runTask(...)}, exactly as before.</li>
+     *   <li>Off the main thread and {@code bukkitPlugin} is still enabled -- schedule via {@code scheduler.entity(player).run(task)}, exactly as before.</li>
      *   <li>Off the main thread and {@code bukkitPlugin} is disabled -- the plugin is disabling
      *   (or already disabled) and cannot usefully prompt a player through its own scheduler
      *   anyway; skip and log a warning instead of letting the scheduler's unchecked exception
@@ -861,17 +837,17 @@ public class LoginProtectionListener implements Listener {
      * @param plugin the UltiTools plugin instance, used to log the skip warning
      * @param bukkitPlugin the framework plugin instance the scheduler task would be registered
      *                     under
+     * @param loginService the module-owned scheduler and log catalogue
      * @param task the prompt body to run
      */
     public static void dispatchOnMainThread(Player player, UltiToolsPlugin plugin,
-            Plugin bukkitPlugin, Runnable task) {
+            Plugin bukkitPlugin, LoginService loginService, Runnable task) {
         if (Bukkit.isPrimaryThread()) {
             task.run();
         } else if (bukkitPlugin.isEnabled()) {
-            Bukkit.getScheduler().runTask(bukkitPlugin, task);
+            loginService.scheduler().entity(player).run(task);
         } else {
-            plugin.getLogger().warn(plugin.i18n("log_prompt_skipped_disabling")
-                .replace("{PLAYER}", player.getName()));
+            plugin.getLogger().warn(loginService.logText("login.log.prompt_skipped_disabling", Arg.string("player", player.getName())));
         }
     }
 }

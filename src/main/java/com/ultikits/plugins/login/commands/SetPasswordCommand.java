@@ -1,11 +1,9 @@
 package com.ultikits.plugins.login.commands;
 
-import com.ultikits.plugins.login.config.LoginConfig;
 import com.ultikits.plugins.login.service.LoginService;
 import com.ultikits.ultitools.abstracts.command.BaseCommandExecutor;
 import com.ultikits.ultitools.annotations.command.*;
 
-import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -22,7 +20,7 @@ import org.bukkit.entity.Player;
 @CmdTarget(CmdTarget.CmdTargetType.PLAYER)
 @CmdExecutor(
     alias = {"setpassword", "setpw"},
-    description = "command_setpassword_description"
+    description = "login.command.setpassword.description"
 )
 public class SetPasswordCommand extends BaseCommandExecutor {
 
@@ -36,26 +34,25 @@ public class SetPasswordCommand extends BaseCommandExecutor {
     public void setPassword(@CmdSender Player player, @CmdParam("newPassword") String newPassword,
                             @CmdParam("confirm") String confirm) {
         if (!loginService.isLoggedIn(player.getUniqueId())) {
-            player.sendMessage(ChatColor.RED + loginService.i18n("please_login_first"));
+            player.sendMessage(loginService.text(player, "login.auth.please_login_first"));
             return;
         }
         if (!loginService.hasNoGamePassword(player.getUniqueId())) {
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', loginService.i18n("setpassword_already_set")));
+            player.sendMessage(loginService.text(player, "login.setpassword.already_set"));
             return;
         }
         if (!loginService.isPasswordValid(newPassword)) {
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&',
-                    loginService.getPasswordValidationError(newPassword)));
+            player.sendMessage(loginService.getPasswordValidationError(player, newPassword));
             return;
         }
         if (!newPassword.equals(confirm)) {
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', loginService.i18n("change_password_mismatch")));
+            player.sendMessage(loginService.text(player, "login.change.password_mismatch"));
             return;
         }
         if (loginService.setInitialPassword(player.getUniqueId(), newPassword)) {
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', loginService.i18n("setpassword_success")));
+            player.sendMessage(loginService.text(player, "login.setpassword.success"));
         } else {
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', loginService.i18n("setpassword_failed")));
+            player.sendMessage(loginService.text(player, "login.setpassword.failed"));
         }
     }
 
@@ -66,15 +63,7 @@ public class SetPasswordCommand extends BaseCommandExecutor {
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        LoginConfig config = loginService.getConfig();
-        sender.sendMessage(ChatColor.YELLOW + loginService.i18n("help_setpassword_backup"));
-        if (config.isGuiModeEnabled()) {
-            sender.sendMessage(ChatColor.translateAlternateColorCodes('&', loginService.i18n("help_password_digits")
-                .replace("{LENGTH}", String.valueOf(config.getGuiPasswordLength()))));
-        } else {
-            sender.sendMessage(ChatColor.translateAlternateColorCodes('&', loginService.i18n("help_password_length")
-                .replace("{MIN}", String.valueOf(config.getMinPasswordLength()))
-                .replace("{MAX}", String.valueOf(config.getMaxPasswordLength()))));
-        }
+        sender.sendMessage(loginService.text(sender, "login.help.setpassword_backup"));
+        HelpLines.passwordPolicy(sender, loginService);
     }
 }

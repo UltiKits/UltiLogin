@@ -1,34 +1,44 @@
 package com.ultikits.plugins.login.service;
 
-import com.ultikits.plugins.login.i18n.CatalogueText;
+import com.ultikits.plugins.login.util.LoginText;
 import com.ultikits.plugins.login.UltiLogin;
 import com.ultikits.plugins.login.UltiLoginTestHelper;
 import com.ultikits.plugins.login.config.LoginConfig;
 import com.ultikits.plugins.login.entity.AccountData;
+import com.ultikits.plugins.login.gui.LoginGUIPage;
 import com.ultikits.plugins.login.listener.LoginProtectionListener;
 import com.ultikits.ultitools.UltiTools;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.interfaces.DataOperator;
 import com.ultikits.ultitools.interfaces.Query;
 import com.ultikits.ultitools.manager.ConfigManager;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.scheduling.Scheduler;
+import com.ultikits.ultitools.scheduling.TaskContext;
+import com.ultikits.ultitools.scheduling.TaskHandle;
+import com.ultikits.ultitools.scheduling.Ticks;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.text.Messages;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Server;
 import org.bukkit.World;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryView;
-import org.bukkit.plugin.Plugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
-import org.bukkit.scheduler.BukkitScheduler;
-import org.bukkit.scheduler.BukkitTask;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockbukkit.mockbukkit.MockBukkit;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.mockito.stubbing.Answer;
@@ -46,9 +56,14 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 @DisplayName("LoginService Tests")
+@UltiToolsTest(UltiLogin.class)
 class LoginServiceTest {
 
     private LoginService service;
+    @Autowired private Messages messages;
+    private ServerMock liveServer;
+    private TaskContext entityTasks;
+    private TaskContext globalTasks;
     private LoginConfig config;
     @SuppressWarnings("unchecked")
     private DataOperator<AccountData> dataOperator = mock(DataOperator.class);
@@ -59,33 +74,9 @@ class LoginServiceTest {
     private UUID playerUuid;
 
     @BeforeEach
-    void setUp() throws Exception {
-        // Bootstrap a live test-time server, for the wiring rather than for the registry.
-        // ServerMock supplies getPluginManager() and getScheduler(). It does NOT supply
-        // getPlugin("UltiTools"), though an earlier revision of this comment said so: a bare
-        // ServerMock has no plugins loaded, so that lookup returns null -- measured. LoginService's
-        // constructor calls Bukkit.getPluginManager().getPlugin("UltiTools") (LoginService.java:95),
-        // so bootstrapLiveServer() loads a plugin under that name itself. Together these replace
-        // what this class used to hand-stub inline before the shared bootstrap.
-        //
-        // It is NOT what makes PotionEffectType resolve, though an earlier revision of this comment
-        // said so. Measured: with only mock(Server.class) installed -- or with no server installed
-        // at all -- PotionEffectType.BLINDNESS resolves and new PotionEffect(BLINDNESS, 100, 1)
-        // constructs; drop mockbukkit-v1.21-4.101.0.jar from the classpath and the same code throws
-        // ExceptionInInitializerError. That jar ships
-        // META-INF/services/io.papermc.paper.registry.RegistryAccess, so the classpath dependency
-        // is what fixes PotionEffectType. See UltiLoginTestHelper#bootstrapLiveServer() for the
-        // full constant-resolution vs. item-construction split.
-        //
-        // Routed through UltiLoginTestHelper.bootstrapLiveServer() (rather than calling
-        // MockBukkit.mock() inline here) so this class and UltiLoginRegistrySentinelTest share one
-        // bootstrap entry point -- breaking that entry point fails both, not just whichever
-        // consumer happens to still call it directly. Same reconciliation as UltiTrade, which hit
-        // the identical "test helper already touches Bukkit.server" shape. The live server this
-        // returns is already installed as Bukkit.server and wrapped in a Mockito spy, so the
-        // existing per-test doReturn(...).when(server).method(...) stubs later in this class keep
-        // working unchanged.
-        UltiLoginTestHelper.bootstrapLiveServer();
+    void setUp(ServerMock liveServer) throws Exception {
+        this.liveServer = liveServer;
+        UltiLoginTestHelper.setFixtureField(Bukkit.class, null, "server", spy(liveServer));
 
         UltiLoginTestHelper.setUp();
 
@@ -122,16 +113,25 @@ class LoginServiceTest {
         when(mockQuery.delete()).thenReturn(0);
 
         service = new LoginService(UltiLoginTestHelper.getMockPlugin(), config);
+        Scheduler scheduler = mock(Scheduler.class);
+        entityTasks = mock(TaskContext.class);
+        globalTasks = mock(TaskContext.class);
+        when(scheduler.entity(any())).thenReturn(entityTasks);
+        when(scheduler.global()).thenReturn(globalTasks);
+        runInline(entityTasks);
+        UltiLoginTestHelper.setFixtureField(LoginService.class, service, "scheduler", scheduler);
+        UltiLoginTestHelper.setFixtureField(LoginService.class, service, "messages", messages);
         // The /panel tests in this class that need a create answer install a stub PlayerLinkPort.
 
         playerUuid = UUID.randomUUID();
         player = UltiLoginTestHelper.createMockPlayer("TestPlayer", playerUuid);
+        when(player.locale()).thenReturn(Locale.SIMPLIFIED_CHINESE);
     }
 
     @AfterEach
     void tearDown() throws Exception {
         UltiLoginTestHelper.tearDown();
-        UltiLoginTestHelper.tearDownLiveServer();
+        UltiLoginTestHelper.setFixtureField(Bukkit.class, null, "server", liveServer);
     }
 
     @Test
@@ -283,14 +283,14 @@ class LoginServiceTest {
                     .thenReturn(Collections.emptyList())
                     .thenReturn(Arrays.asList(new AccountData(), new AccountData()));
 
-            when(UltiLoginTestHelper.getMockPlugin().i18n(anyString())).thenAnswer(CatalogueText.answer("en"));
+            when(player.locale()).thenReturn(Locale.US);
 
             boolean result = service.register(player, "password123");
 
             assertThat(result).isFalse();
             verify(dataOperator, never()).insert(any(AccountData.class));
             // The refusal follows the language setting (UltiKits/UltiLogin#20)
-            verify(player).sendMessage(org.bukkit.ChatColor.RED + org.bukkit.ChatColor.stripColor(enLine("ip_limit_reached")));
+            verify(player).sendMessage(englishAuthLine("ip_limit_reached"));
         }
     }
 
@@ -309,7 +309,7 @@ class LoginServiceTest {
             LoginService.LoginResult result = service.login(player, "password");
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessage()).contains("未注册");
+            assertThat(plain(result.getMessage())).contains("未注册");
         }
 
         @Test
@@ -401,7 +401,7 @@ class LoginServiceTest {
     class WrongPasswordReplyByAttemptLimit {
 
         private static final String PASSWORD = "password123";
-        private static final String CATALOGUE_WRONG_PASSWORD = "CATALOGUE wrong_password";
+        private String wrongPasswordReply;
 
         @BeforeEach
         void distinctMessages() {
@@ -410,8 +410,7 @@ class LoginServiceTest {
             when(config.getAttemptsRemaining()).thenReturn("REMAINING {COUNT}");
             when(config.getAccountLocked()).thenReturn("LOCKED {TIME}");
             when(config.getLockoutDuration()).thenReturn(900);
-            when(UltiLoginTestHelper.getMockPlugin().i18n("wrong_password"))
-                    .thenReturn(CATALOGUE_WRONG_PASSWORD);
+            wrongPasswordReply = plain(messages.render(messages.key("login.auth.wrong_password"), Locale.SIMPLIFIED_CHINESE));
 
             String salt = "salt23";
             AccountData account = UltiLoginTestHelper.createSampleAccount(
@@ -429,9 +428,9 @@ class LoginServiceTest {
                 LoginService.LoginResult result = service.login(player, "wrong" + attempt);
 
                 assertThat(result.isSuccess()).isFalse();
-                assertThat(result.getMessage())
+                assertThat(plain(result.getMessage()))
                         .as("reply to wrong attempt %d on an unlimited server", attempt)
-                        .isEqualTo(CATALOGUE_WRONG_PASSWORD);
+                        .isEqualTo(wrongPasswordReply);
                 assertThat(service.isLocked(player)).isFalse();
             }
 
@@ -446,8 +445,8 @@ class LoginServiceTest {
         void limitedWithRemainingCountsDown() {
             when(config.getMaxLoginAttempts()).thenReturn(3);
 
-            assertThat(service.login(player, "wrong1").getMessage()).isEqualTo("REMAINING 2");
-            assertThat(service.login(player, "wrong2").getMessage()).isEqualTo("REMAINING 1");
+            assertThat(plain(service.login(player, "wrong1").getMessage())).isEqualTo("REMAINING 2");
+            assertThat(plain(service.login(player, "wrong2").getMessage())).isEqualTo("REMAINING 1");
             assertThat(service.isLocked(player)).isFalse();
         }
 
@@ -458,14 +457,14 @@ class LoginServiceTest {
             when(config.getMaxLoginAttempts()).thenReturn(2);
             when(config.getLockoutType()).thenReturn(lockoutType);
 
-            assertThat(service.login(player, "wrong1").getMessage()).isEqualTo("REMAINING 1");
-            assertThat(service.login(player, "wrong2").getMessage()).isEqualTo("LOCKED 900");
+            assertThat(plain(service.login(player, "wrong1").getMessage())).isEqualTo("REMAINING 1");
+            assertThat(plain(service.login(player, "wrong2").getMessage())).isEqualTo("LOCKED 900");
             assertThat(service.isLocked(player)).isTrue();
 
             LoginService.LoginResult result = service.login(player, PASSWORD);
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessage()).startsWith("LOCKED ");
+            assertThat(plain(result.getMessage())).startsWith("LOCKED ");
             assertThat(service.isLoggedIn(playerUuid)).isFalse();
             verify(dataOperator, never()).updateCounted(any(AccountData.class));
         }
@@ -478,13 +477,13 @@ class LoginServiceTest {
             // changes how FUTURE wrong passwords are answered, not whether the current lock holds.
             when(config.getMaxLoginAttempts()).thenReturn(1);
             when(config.getLockoutType()).thenReturn("IP");
-            assertThat(service.login(player, "wrong").getMessage()).isEqualTo("LOCKED 900");
+            assertThat(plain(service.login(player, "wrong").getMessage())).isEqualTo("LOCKED 900");
 
             when(config.getMaxLoginAttempts()).thenReturn(0);
             LoginService.LoginResult result = service.login(player, PASSWORD);
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessage()).startsWith("LOCKED ");
+            assertThat(plain(result.getMessage())).startsWith("LOCKED ");
             assertThat(service.isLoggedIn(playerUuid)).isFalse();
             verify(dataOperator, never()).updateCounted(any(AccountData.class));
         }
@@ -505,15 +504,15 @@ class LoginServiceTest {
             when(config.getMaxLoginAttempts()).thenReturn(2);
             when(config.getLockoutType()).thenReturn(lockoutType);
             service.login(player, "wrong1");
-            assertThat(service.login(player, "wrong2").getMessage()).isEqualTo("LOCKED 900");
+            assertThat(plain(service.login(player, "wrong2").getMessage())).isEqualTo("LOCKED 900");
 
             service.setClock(() -> System.currentTimeMillis() + 901_000L);
             assertThat(service.isLocked(player)).as("scenario: the lock has expired").isFalse();
 
             assertThat(service.getRemainingAttempts(player)).isEqualTo(2);
-            assertThat(service.login(player, "wrong3").getMessage()).isEqualTo("REMAINING 1");
+            assertThat(plain(service.login(player, "wrong3").getMessage())).isEqualTo("REMAINING 1");
             assertThat(service.isLocked(player)).isFalse();
-            assertThat(service.login(player, "wrong4").getMessage()).isEqualTo("LOCKED 900");
+            assertThat(plain(service.login(player, "wrong4").getMessage())).isEqualTo("LOCKED 900");
             assertThat(service.isLocked(player)).isTrue();
         }
 
@@ -534,11 +533,11 @@ class LoginServiceTest {
             Player other = otherPlayerAtTheSameAddress();
 
             service.login(player, "wrong1");
-            assertThat(service.login(player, "wrong2").getMessage()).isEqualTo("LOCKED 900");
+            assertThat(plain(service.login(player, "wrong2").getMessage())).isEqualTo("LOCKED 900");
 
             assertThat(service.isLocked(other)).as("the other account is not locked by the first account's lock").isFalse();
             assertThat(service.getRemainingAttempts(other)).isEqualTo(2);
-            assertThat(service.login(other, "wrong1").getMessage()).isEqualTo("REMAINING 1");
+            assertThat(plain(service.login(other, "wrong1").getMessage())).isEqualTo("REMAINING 1");
             assertThat(service.isLocked(other)).isFalse();
         }
 
@@ -549,9 +548,9 @@ class LoginServiceTest {
             when(config.getLockoutType()).thenReturn("UUID");
             Player other = otherPlayerAtTheSameAddress();
 
-            assertThat(service.login(player, "wrong1").getMessage()).isEqualTo("REMAINING 1");
-            assertThat(service.login(other, "wrong1").getMessage()).isEqualTo("REMAINING 1");
-            assertThat(service.login(player, "wrong2").getMessage()).isEqualTo("LOCKED 900");
+            assertThat(plain(service.login(player, "wrong1").getMessage())).isEqualTo("REMAINING 1");
+            assertThat(plain(service.login(other, "wrong1").getMessage())).isEqualTo("REMAINING 1");
+            assertThat(plain(service.login(player, "wrong2").getMessage())).isEqualTo("LOCKED 900");
 
             assertThat(service.isLocked(player)).isTrue();
             assertThat(service.isLocked(other)).isFalse();
@@ -565,7 +564,7 @@ class LoginServiceTest {
             Player other = otherPlayerAtTheSameAddress();
 
             service.login(player, "wrong1");
-            assertThat(service.login(other, "wrong1").getMessage()).isEqualTo("LOCKED 900");
+            assertThat(plain(service.login(other, "wrong1").getMessage())).isEqualTo("LOCKED 900");
 
             assertThat(service.isLocked(player)).isTrue();
             assertThat(service.isLocked(other)).isTrue();
@@ -579,7 +578,7 @@ class LoginServiceTest {
             Player other = otherPlayerAtTheSameAddress();
 
             service.login(player, "wrong1");
-            assertThat(service.login(other, "wrong1").getMessage()).isEqualTo("LOCKED 900");
+            assertThat(plain(service.login(other, "wrong1").getMessage())).isEqualTo("LOCKED 900");
 
             assertThat(service.isLocked(player)).as("the address reached the limit").isTrue();
             assertThat(service.isLocked(other)).isTrue();
@@ -611,8 +610,8 @@ class LoginServiceTest {
             when(config.getMaxLoginAttempts()).thenReturn(2);
             when(config.getLockoutType()).thenReturn(lockoutType);
 
-            assertThat(service.login(player, "wrong1").getMessage()).isEqualTo("REMAINING 1");
-            assertThat(service.login(player, "wrong2").getMessage()).isEqualTo("LOCKED 900");
+            assertThat(plain(service.login(player, "wrong1").getMessage())).isEqualTo("REMAINING 1");
+            assertThat(plain(service.login(player, "wrong2").getMessage())).isEqualTo("LOCKED 900");
             assertThat(service.isLocked(player)).isTrue();
             Player other = otherPlayerAtTheSameAddress();
             assertThat(service.isLocked(other)).as("default BOTH locks this pair, not an uninvolved neighbour").isFalse();
@@ -628,7 +627,7 @@ class LoginServiceTest {
             when(config.getMaxLoginAttempts()).thenReturn(1);
             when(config.getLockoutType()).thenReturn("uuid");
 
-            assertThat(service.login(player, "wrong1").getMessage()).isEqualTo("LOCKED 900");
+            assertThat(plain(service.login(player, "wrong1").getMessage())).isEqualTo("LOCKED 900");
             assertThat(service.isLocked(player)).isTrue();
         }
 
@@ -647,9 +646,9 @@ class LoginServiceTest {
             when(config.getMaxLoginAttempts()).thenReturn(2);
             when(config.getLockoutType()).thenReturn("NONE");
 
-            assertThat(service.login(player, "wrong1").getMessage()).isEqualTo("REMAINING 1");
+            assertThat(plain(service.login(player, "wrong1").getMessage())).isEqualTo("REMAINING 1");
             for (int attempt = 2; attempt <= 4; attempt++) {
-                String reply = service.login(player, "wrong" + attempt).getMessage();
+                String reply = plain(service.login(player, "wrong" + attempt).getMessage());
                 boolean locked = service.isLocked(player);
 
                 assertThat(reply.startsWith("LOCKED "))
@@ -657,41 +656,19 @@ class LoginServiceTest {
                                 attempt, reply, locked)
                         .isEqualTo(locked);
                 if (!locked) {
-                    assertThat(reply).as("attempt %d", attempt).isEqualTo(CATALOGUE_WRONG_PASSWORD);
+                    assertThat(reply).as("attempt %d", attempt).isEqualTo(wrongPasswordReply);
                 }
             }
         }
 
         @Test
         @DisplayName("both bundled catalogues carry the wrong-password text, red like the replies beside it")
-        void bundledCataloguesCarryTheText() throws Exception {
-            for (String language : new String[] {"en", "zh"}) {
-                // .json only: the .yml copies were never read by the framework and are removed
-                // (UltiKits/UltiLogin#20); UltiLoginLanguageCatalogueTest refuses a second catalogue.
-                for (String extension : new String[] {".json"}) {
-                    String resource = "lang/" + language + extension;
-                    String value = catalogueValue(resource, "wrong_password");
-                    assertThat(value).as(resource).isNotNull().startsWith("&c");
-                    assertThat(value.substring(2).trim()).as(resource).isNotEmpty();
-                    assertThat(value).as(resource + " takes no placeholder").doesNotContain("{");
-                }
-            }
-            assertThat(catalogueValue("lang/en.json", "wrong_password"))
-                    .isNotEqualTo(catalogueValue("lang/zh.json", "wrong_password"));
-        }
-
-        private String catalogueValue(String resource, String key) throws Exception {
-            try (java.io.InputStream in =
-                         LoginServiceTest.class.getClassLoader().getResourceAsStream(resource)) {
-                assertThat(in).as(resource + " is on the classpath").isNotNull();
-                java.io.Reader reader = new java.io.InputStreamReader(in, StandardCharsets.UTF_8);
-                if (resource.endsWith(".json")) {
-                    com.google.gson.JsonObject object =
-                            com.google.gson.JsonParser.parseReader(reader).getAsJsonObject();
-                    return object.has(key) ? object.get(key).getAsString() : null;
-                }
-                return YamlConfiguration.loadConfiguration(reader).getString(key);
-            }
+        void bundledCataloguesCarryTheText() {
+            var key = messages.key("login.auth.wrong_password");
+            assertThat(messages.render(key, Locale.ENGLISH))
+                    .isEqualTo(Component.text("Wrong password! Please try again.", NamedTextColor.RED));
+            assertThat(messages.render(key, Locale.SIMPLIFIED_CHINESE))
+                    .isEqualTo(Component.text("密码错误！请重试。", NamedTextColor.RED));
         }
     }
 
@@ -759,7 +736,7 @@ class LoginServiceTest {
             boolean result;
             try (MockedStatic<Bukkit> bukkitMock = mockStatic(Bukkit.class)) {
                 bukkitMock.when(() -> Bukkit.getPlayer(playerUuid)).thenReturn(player);
-                stubSchedulerToRunSynchronously(bukkitMock);
+                bukkitMock.when(Bukkit::isPrimaryThread).thenReturn(true);
 
                 result = service.changePassword(playerUuid, oldPassword, "newPass123");
             }
@@ -865,7 +842,7 @@ class LoginServiceTest {
             String newPassword;
             try (MockedStatic<Bukkit> bukkitMock = mockStatic(Bukkit.class)) {
                 bukkitMock.when(() -> Bukkit.getPlayer(playerUuid)).thenReturn(player);
-                stubSchedulerToRunSynchronously(bukkitMock);
+                bukkitMock.when(Bukkit::isPrimaryThread).thenReturn(true);
 
                 newPassword = service.resetPassword(playerUuid);
             }
@@ -892,7 +869,7 @@ class LoginServiceTest {
             boolean result;
             try (MockedStatic<Bukkit> bukkitMock = mockStatic(Bukkit.class)) {
                 bukkitMock.when(() -> Bukkit.getPlayer(playerUuid)).thenReturn(player);
-                stubSchedulerToRunSynchronously(bukkitMock);
+                bukkitMock.when(Bukkit::isPrimaryThread).thenReturn(true);
 
                 result = service.resetPassword(playerUuid, "newPassword123");
             }
@@ -938,15 +915,6 @@ class LoginServiceTest {
             Server server = (Server) serverField.get(null);
             doReturn(player).when(server).getPlayer(playerUuid);
 
-            // Force the scheduled main-thread task to run synchronously, same pattern as
-            // StartAuthPollingRace#makeSchedulerRunTasksSynchronously below.
-            BukkitScheduler fakeScheduler = spy(server.getScheduler());
-            doAnswer(invocation -> {
-                Runnable runnable = invocation.getArgument(1);
-                runnable.run();
-                return mock(BukkitTask.class);
-            }).when(fakeScheduler).runTask(any(Plugin.class), any(Runnable.class));
-            doReturn(fakeScheduler).when(server).getScheduler();
 
             String newPassword;
             try (MockedStatic<com.ultikits.plugins.login.gui.LoginGUIPage> loginGui =
@@ -1004,7 +972,7 @@ class LoginServiceTest {
                 // The scheduled runnable must actually run for these assertions to prove
                 // anything -- a bare "runTask was called" check would pass even if the
                 // runnable's body never executed.
-                stubSchedulerToRunSynchronously(bukkitMock);
+                bukkitMock.when(Bukkit::isPrimaryThread).thenReturn(true);
 
                 String newPassword = service.resetPassword(playerUuid);
                 assertThat(newPassword).isNotNull();
@@ -1030,7 +998,7 @@ class LoginServiceTest {
 
             try (MockedStatic<Bukkit> bukkitMock = mockStatic(Bukkit.class)) {
                 bukkitMock.when(() -> Bukkit.getPlayer(playerUuid)).thenReturn(player);
-                stubSchedulerToRunSynchronously(bukkitMock);
+                bukkitMock.when(Bukkit::isPrimaryThread).thenReturn(true);
 
                 assertThat(service.resetPassword(playerUuid)).isNotNull();
             }
@@ -1108,7 +1076,7 @@ class LoginServiceTest {
             try (MockedStatic<Bukkit> bukkitMock = mockStatic(Bukkit.class)) {
                 bukkitMock.when(() -> Bukkit.getPlayer(playerUuid)).thenReturn(player);
                 bukkitMock.when(() -> Bukkit.getWorld("world")).thenReturn(mock(World.class));
-                stubSchedulerToRunSynchronously(bukkitMock);
+                bukkitMock.when(Bukkit::isPrimaryThread).thenReturn(true);
 
                 String newPassword = service.resetPassword(playerUuid);
                 assertThat(newPassword).isNotNull();
@@ -1144,38 +1112,33 @@ class LoginServiceTest {
             // prompt collaborator (LoginProtectionListener) is never invoked, and an
             // already-open credential GUI (simulating one left over from the original join flow
             // before the player ran /recover) is closed by completeLogin.
-            AccountData account = UltiLoginTestHelper.createSampleAccount(playerUuid, "TestPlayer", "hash", "salt");
+            PlayerMock recovering = MockBukkit.getMock().addPlayer("Recovering");
+            UUID recoveringUuid = recovering.getUniqueId();
+            AccountData account = UltiLoginTestHelper.createSampleAccount(recoveringUuid, "Recovering", "hash", "salt");
             when(mockQuery.list()).thenReturn(Collections.singletonList(account));
 
-            Field serverField = Bukkit.class.getDeclaredField("server");
-            serverField.setAccessible(true);
-            Server server = (Server) serverField.get(null);
-            doReturn(player).when(server).getPlayer(playerUuid);
-
-            InventoryView openInventory = mock(InventoryView.class);
-            Inventory topInventory = mock(Inventory.class);
-            com.ultikits.plugins.login.gui.LoginGUIPage guiHolder =
-                    mock(com.ultikits.plugins.login.gui.LoginGUIPage.class);
-            when(player.getOpenInventory()).thenReturn(openInventory);
-            when(openInventory.getTopInventory()).thenReturn(topInventory);
-            when(topInventory.getHolder()).thenReturn(guiHolder);
+            when(config.getGuiLoginTitle()).thenReturn("&6Enter Password");
+            LoginGUIPage page = new LoginGUIPage(recovering, UltiLoginTestHelper.getMockPlugin(), service);
+            page.open();
+            Inventory topInventory = recovering.getOpenInventory().getTopInventory();
+            assertThat(topInventory).isSameAs(page.getInventory());
 
             boolean result;
             try (MockedStatic<LoginProtectionListener> listener = mockStatic(LoginProtectionListener.class)) {
-                result = service.resetPasswordForRecovery(playerUuid, "newPassword123");
+                result = service.resetPasswordForRecovery(recoveringUuid, "newPassword123");
 
                 assertThat(result).isTrue();
                 listener.verifyNoInteractions();
             }
 
-            service.completeLogin(player);
+            service.completeLogin(recovering);
 
-            assertThat(service.isLoggedIn(playerUuid))
+            assertThat(service.isLoggedIn(recoveringUuid))
                     .as("a successful recovery must leave the player authenticated")
                     .isTrue();
             // completeLogin must close an already-open credential GUI, or the player is left
             // staring at a stale prompt even though they are now logged in.
-            verify(player).closeInventory();
+            assertThat(recovering.getOpenInventory().getTopInventory()).isNotSameAs(topInventory);
         }
 
         @Test
@@ -1240,7 +1203,7 @@ class LoginServiceTest {
 
             try (MockedStatic<Bukkit> bukkitMock = mockStatic(Bukkit.class)) {
                 bukkitMock.when(() -> Bukkit.getPlayer(playerUuid)).thenReturn(player);
-                stubSchedulerToRunSynchronously(bukkitMock);
+                bukkitMock.when(Bukkit::isPrimaryThread).thenReturn(true);
 
                 boolean result = service.unregister(playerUuid);
 
@@ -1255,7 +1218,7 @@ class LoginServiceTest {
                 // A message IS expected here as of forceReauthenticationIfOnline() now also calls presentCredentialPrompt(), so
                 // the revoked player sees the login/register prompt immediately instead of being
                 // silently frozen by the action guards until checkTimeouts() kicks them.
-                verify(player).sendMessage(anyString());
+                verify(player).sendMessage(any(Component.class));
                 verify(player, never()).getLocation();
             }
         }
@@ -1274,7 +1237,7 @@ class LoginServiceTest {
 
             try (MockedStatic<Bukkit> bukkitMock = mockStatic(Bukkit.class)) {
                 bukkitMock.when(() -> Bukkit.getPlayer(playerUuid)).thenReturn(player);
-                stubSchedulerToRunSynchronously(bukkitMock);
+                bukkitMock.when(Bukkit::isPrimaryThread).thenReturn(true);
 
                 boolean result = service.unregister(playerUuid);
 
@@ -1328,13 +1291,6 @@ class LoginServiceTest {
                     new com.ultikits.plugins.login.gui.LoginGUIPage(
                             player, UltiLoginTestHelper.getMockPlugin(), service);
 
-            BukkitScheduler fakeScheduler = spy(server.getScheduler());
-            doAnswer(invocation -> {
-                Runnable runnable = invocation.getArgument(1);
-                runnable.run();
-                return mock(BukkitTask.class);
-            }).when(fakeScheduler).runTask(any(Plugin.class), any(Runnable.class));
-            doReturn(fakeScheduler).when(server).getScheduler();
 
             try (MockedStatic<com.ultikits.plugins.login.gui.LoginGUIPage> loginGui =
                          mockStatic(com.ultikits.plugins.login.gui.LoginGUIPage.class);
@@ -1362,7 +1318,7 @@ class LoginServiceTest {
                         any(), any(), any()), never());
             }
 
-            verify(fakeScheduler, never()).runTaskLater(any(Plugin.class), any(Runnable.class), anyLong());
+            verify(entityTasks, never()).runLater(any(), any());
         }
 
         @Test
@@ -1383,25 +1339,15 @@ class LoginServiceTest {
             serverField.setAccessible(true);
             Server server = (Server) serverField.get(null);
 
-            BukkitScheduler fakeScheduler = spy(server.getScheduler());
-            doAnswer(invocation -> {
-                Runnable runnable = invocation.getArgument(1);
-                runnable.run();
-                return mock(BukkitTask.class);
-            }).when(fakeScheduler).runTaskLater(any(Plugin.class), any(Runnable.class), anyLong());
-            doReturn(fakeScheduler).when(server).getScheduler();
+            when(entityTasks.runLater(eq(Ticks.of(10)), any())).thenReturn(mock(TaskHandle.class));
 
-            // onClose()'s reopen path constructs a plain "new LoginGUIPage(...).open()" (an
-            // instance call to obliviate-invs' Gui#open(), not the static LoginGUIPage.open(...)
-            // convenience method LoginProtectionListener uses) -- mockConstruction() intercepts
-            // that specific "new" so the reopen can be verified without actually calling the real
-            // Gui#open(), which requires InventoryAPI to be initialized (it throws
-            // NullPointerException otherwise; this module's Gui-page tests deliberately do not
-            // exercise open()/InventoryAPI, per RemoteBagContentGUITest's own convention).
             try (org.mockito.MockedConstruction<com.ultikits.plugins.login.gui.LoginGUIPage> construction =
                          mockConstruction(com.ultikits.plugins.login.gui.LoginGUIPage.class)) {
 
                 openLoginGui.onClose(mock(InventoryCloseEvent.class));
+                ArgumentCaptor<Runnable> reopen = ArgumentCaptor.forClass(Runnable.class);
+                verify(entityTasks).runLater(eq(Ticks.of(10)), reopen.capture());
+                reopen.getValue().run();
 
                 assertThat(construction.constructed()).hasSize(1);
                 verify(construction.constructed().get(0)).open();
@@ -1430,7 +1376,7 @@ class LoginServiceTest {
                     new com.ultikits.plugins.login.gui.LoginGUIPage(
                             player, UltiLoginTestHelper.getMockPlugin(), service);
 
-            BukkitTask queuedTask = mock(BukkitTask.class);
+            TaskHandle queuedTask = mock(TaskHandle.class);
 
             try (MockedStatic<Bukkit> bukkitMock = mockStatic(Bukkit.class);
                  MockedStatic<com.ultikits.plugins.login.gui.LoginGUIPage> loginGui =
@@ -1438,19 +1384,7 @@ class LoginServiceTest {
 
                 bukkitMock.when(() -> Bukkit.getPlayer(playerUuid)).thenReturn(player);
 
-                BukkitScheduler fakeScheduler = mock(BukkitScheduler.class);
-                // Capture the reopen the player-initiated close schedules, without running it --
-                // this is the queued task an admin reset landing during its delay must supersede.
-                doReturn(queuedTask).when(fakeScheduler)
-                        .runTaskLater(any(Plugin.class), any(Runnable.class), eq(10L));
-                // The reset's own credential-prompt dispatch (and applyNoSessionProtections) runs
-                // via runTask (dispatchOnMainThread); run it inline like this class's other tests.
-                doAnswer(invocation -> {
-                    Runnable runnable = invocation.getArgument(1);
-                    runnable.run();
-                    return mock(BukkitTask.class);
-                }).when(fakeScheduler).runTask(any(Plugin.class), any(Runnable.class));
-                bukkitMock.when(Bukkit::getScheduler).thenReturn(fakeScheduler);
+                when(entityTasks.runLater(eq(Ticks.of(10)), any())).thenReturn(queuedTask);
 
                 // Simulate LoginGUIPage.open() actually opening a GUI: mark the player as having
                 // a credential GUI open, matching this page's real onOpen() side effect (onOpen()
@@ -1478,7 +1412,7 @@ class LoginServiceTest {
                 // below, its own fresh guard checks (isCredentialGuiOpen) must refuse to stack a
                 // second GUI on top of the one the reset already opened.
                 ArgumentCaptor<Runnable> reopenCaptor = ArgumentCaptor.forClass(Runnable.class);
-                verify(fakeScheduler).runTaskLater(any(Plugin.class), reopenCaptor.capture(), eq(10L));
+                verify(entityTasks).runLater(eq(Ticks.of(10)), reopenCaptor.capture());
                 reopenCaptor.getValue().run();
 
                 loginGui.verify(() -> com.ultikits.plugins.login.gui.LoginGUIPage.open(
@@ -1517,10 +1451,7 @@ class LoginServiceTest {
             // bookkeeping (registerCredentialGuiReopenTask must run, and only then can the
             // runnable's own clearCredentialGuiReopenTask self-clear see it) whose correctness
             // depends on that ordering.
-            BukkitScheduler fakeScheduler = spy(server.getScheduler());
-            doReturn(mock(BukkitTask.class)).when(fakeScheduler)
-                    .runTaskLater(any(Plugin.class), any(Runnable.class), anyLong());
-            doReturn(fakeScheduler).when(server).getScheduler();
+            when(entityTasks.runLater(eq(Ticks.of(10)), any())).thenReturn(mock(TaskHandle.class));
 
             try (org.mockito.MockedConstruction<com.ultikits.plugins.login.gui.LoginGUIPage> construction =
                          mockConstruction(com.ultikits.plugins.login.gui.LoginGUIPage.class)) {
@@ -1528,7 +1459,7 @@ class LoginServiceTest {
                 openLoginGui.onClose(mock(InventoryCloseEvent.class));
 
                 ArgumentCaptor<Runnable> reopenCaptor = ArgumentCaptor.forClass(Runnable.class);
-                verify(fakeScheduler).runTaskLater(any(Plugin.class), reopenCaptor.capture(), eq(10L));
+                verify(entityTasks).runLater(eq(Ticks.of(10)), reopenCaptor.capture());
                 reopenCaptor.getValue().run();
 
                 assertThat(construction.constructed()).hasSize(1);
@@ -1536,8 +1467,8 @@ class LoginServiceTest {
             }
 
             @SuppressWarnings("unchecked")
-            Map<UUID, BukkitTask> pending =
-                    (Map<UUID, BukkitTask>) getFieldValue(service, "pendingCredentialGuiReopenTasks");
+            Map<UUID, TaskHandle> pending =
+                    (Map<UUID, TaskHandle>) getFieldValue(service, "pendingCredentialGuiReopenTasks");
             assertThat(pending)
                     .as("the fired reopen task must remove itself from the pending-reopen"
                             + " registry, or a later, unrelated reopen for this player could be"
@@ -1844,7 +1775,7 @@ class LoginServiceTest {
 
             try (MockedStatic<Bukkit> bukkitMock = mockStatic(Bukkit.class)) {
                 bukkitMock.when(() -> Bukkit.getPlayer(playerUuid)).thenReturn(player);
-                stubSchedulerToRunSynchronously(bukkitMock);
+                bukkitMock.when(Bukkit::isPrimaryThread).thenReturn(true);
 
                 boolean result = service.unregister(playerUuid);
 
@@ -2424,8 +2355,8 @@ class LoginServiceTest {
             when(config.getGuiPasswordInvalid()).thenReturn("Must be {LENGTH} digits");
             when(config.getGuiPasswordLength()).thenReturn(4);
 
-            String error = service.getPasswordValidationError("abc");
-            assertThat(error).contains("4");
+            Component error = service.getPasswordValidationError(player, "abc");
+            assertThat(plain(error)).isEqualTo("Must be 4 digits");
         }
 
         @Test
@@ -2435,8 +2366,8 @@ class LoginServiceTest {
             when(config.getMinPasswordLength()).thenReturn(6);
             when(config.getPasswordTooShort()).thenReturn("Too short! Min {MIN}");
 
-            String error = service.getPasswordValidationError("abc");
-            assertThat(error).contains("6");
+            Component error = service.getPasswordValidationError(player, "abc");
+            assertThat(plain(error)).isEqualTo("Too short! Min 6");
         }
 
         @Test
@@ -2447,19 +2378,18 @@ class LoginServiceTest {
             when(config.getMaxPasswordLength()).thenReturn(10);
             when(config.getPasswordTooLong()).thenReturn("Too long! Max {MAX}");
 
-            String error = service.getPasswordValidationError("a".repeat(15));
-            assertThat(error).contains("10");
+            Component error = service.getPasswordValidationError(player, "a".repeat(15));
+            assertThat(plain(error)).isEqualTo("Too long! Max 10");
         }
 
         @Test
-        @DisplayName("Should return empty string when password is valid in command mode")
+        @DisplayName("Should return no error when password is valid in command mode")
         void validPassword() {
             when(config.isGuiModeEnabled()).thenReturn(false);
             when(config.getMinPasswordLength()).thenReturn(6);
             when(config.getMaxPasswordLength()).thenReturn(32);
 
-            String error = service.getPasswordValidationError("validPass");
-            assertThat(error).isEmpty();
+            assertThat(service.getPasswordValidationError(player, "validPass")).isEqualTo(Component.empty());
         }
     }
 
@@ -2583,7 +2513,7 @@ class LoginServiceTest {
             LoginService.LoginResult result = service.login(player, "password");
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessage()).contains("Account locked");
+            assertThat(plain(result.getMessage())).contains("Account locked");
         }
     }
 
@@ -2610,7 +2540,7 @@ class LoginServiceTest {
             // Login should still succeed (update failure is logged, not propagated)
             assertThat(result.isSuccess()).isTrue();
             // ... and the console line follows the language setting (UltiKits/UltiLogin#20)
-            verify(UltiLoginTestHelper.getMockLogger()).error(eq(zhLine("log_account_update_failed")), any(IllegalAccessException.class));
+            verify(UltiLoginTestHelper.getMockLogger()).error(eq(logLine("log_account_update_failed")), any(IllegalAccessException.class));
         }
     }
 
@@ -2635,7 +2565,7 @@ class LoginServiceTest {
             boolean result = service.changePassword(playerUuid, oldPassword, "newPass");
 
             assertThat(result).isFalse();
-            verify(UltiLoginTestHelper.getMockLogger()).error(eq(zhLine("log_account_update_failed")), any(IllegalAccessException.class));
+            verify(UltiLoginTestHelper.getMockLogger()).error(eq(logLine("log_account_update_failed")), any(IllegalAccessException.class));
         }
     }
 
@@ -2656,7 +2586,7 @@ class LoginServiceTest {
             String result = service.resetPassword(playerUuid);
 
             assertThat(result).isNull();
-            verify(UltiLoginTestHelper.getMockLogger()).error(eq(zhLine("log_password_reset_failed")), any(IllegalAccessException.class));
+            verify(UltiLoginTestHelper.getMockLogger()).error(eq(logLine("log_password_reset_failed")), any(IllegalAccessException.class));
         }
 
         @Test
@@ -2670,7 +2600,7 @@ class LoginServiceTest {
             boolean result = service.resetPassword(playerUuid, "newPass");
 
             assertThat(result).isFalse();
-            verify(UltiLoginTestHelper.getMockLogger()).error(eq(zhLine("log_password_reset_failed")), any(IllegalAccessException.class));
+            verify(UltiLoginTestHelper.getMockLogger()).error(eq(logLine("log_password_reset_failed")), any(IllegalAccessException.class));
         }
 
         @Test
@@ -2773,7 +2703,7 @@ class LoginServiceTest {
             LoginService.LoginResult result = service.login(player, "wrong");
 
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessage()).contains("300");
+            assertThat(plain(result.getMessage())).contains("300");
         }
     }
 
@@ -2869,17 +2799,17 @@ class LoginServiceTest {
         @Test
         @DisplayName("Should store success and message")
         void storeValues() {
-            LoginService.LoginResult result = new LoginService.LoginResult(true, "Success!");
+            LoginService.LoginResult result = new LoginService.LoginResult(true, Component.text("Success!"));
             assertThat(result.isSuccess()).isTrue();
-            assertThat(result.getMessage()).isEqualTo("Success!");
+            assertThat(plain(result.getMessage())).isEqualTo("Success!");
         }
 
         @Test
         @DisplayName("Should store failure and message")
         void storeFailure() {
-            LoginService.LoginResult result = new LoginService.LoginResult(false, "Failed!");
+            LoginService.LoginResult result = new LoginService.LoginResult(false, Component.text("Failed!"));
             assertThat(result.isSuccess()).isFalse();
-            assertThat(result.getMessage()).isEqualTo("Failed!");
+            assertThat(plain(result.getMessage())).isEqualTo("Failed!");
         }
     }
 
@@ -2921,13 +2851,13 @@ class LoginServiceTest {
             when(mockLoc.clone()).thenReturn(mockLoc);
             when(player.getLocation()).thenReturn(mockLoc);
 
-            when(UltiLoginTestHelper.getMockPlugin().i18n(anyString())).thenAnswer(CatalogueText.answer("en"));
+            when(player.locale()).thenReturn(Locale.US);
 
             service.onPlayerJoin(player);
 
             assertThat(service.isLoggedIn(playerUuid)).isTrue();
             // The auto-login line follows the language setting (UltiKits/UltiLogin#20)
-            verify(player).sendMessage(org.bukkit.ChatColor.GREEN + org.bukkit.ChatColor.stripColor(enLine("session_login")));
+            verify(player).sendMessage(Component.text("Session valid, auto-login successful!", NamedTextColor.GREEN));
         }
 
         @Test
@@ -3058,7 +2988,7 @@ class LoginServiceTest {
 
             service.onPlayerJoin(player);
 
-            verify(player).sendMessage(contains("Login with /login"));
+            verify(player).sendMessage(argThat((Component reply) -> plain(reply).contains("Login with /login")));
         }
 
         @Test
@@ -3078,7 +3008,7 @@ class LoginServiceTest {
 
             service.onPlayerJoin(player);
 
-            verify(player).sendMessage(contains("Use GUI to login"));
+            verify(player).sendMessage(argThat((Component reply) -> plain(reply).contains("Use GUI to login")));
         }
 
         @Test
@@ -3097,7 +3027,7 @@ class LoginServiceTest {
 
             service.onPlayerJoin(player);
 
-            verify(player).sendMessage(contains("Register with /register"));
+            verify(player).sendMessage(argThat((Component reply) -> plain(reply).contains("Register with /register")));
         }
 
         @Test
@@ -3116,7 +3046,7 @@ class LoginServiceTest {
 
             service.onPlayerJoin(player);
 
-            verify(player).sendMessage(contains("Use GUI to register"));
+            verify(player).sendMessage(argThat((Component reply) -> plain(reply).contains("Use GUI to register")));
         }
 
         @Test
@@ -3222,7 +3152,7 @@ class LoginServiceTest {
 
             service.checkTimeouts();
 
-            verify(player).kickPlayer(contains("Login timeout"));
+            verify(player).kick(argThat((Component reply) -> plain(reply).contains("Login timeout")));
         }
 
         @Test
@@ -3237,7 +3167,7 @@ class LoginServiceTest {
 
             service.checkTimeouts();
 
-            verify(player, never()).kickPlayer(anyString());
+            verify(player, never()).kick(any(Component.class));
         }
 
         @Test
@@ -3263,7 +3193,7 @@ class LoginServiceTest {
             // Should not throw
             service.checkTimeouts();
 
-            verify(player, never()).kickPlayer(anyString());
+            verify(player, never()).kick(any(Component.class));
         }
 
         @Test
@@ -3289,7 +3219,7 @@ class LoginServiceTest {
 
             service.checkTimeouts();
 
-            verify(offlinePlayer, never()).kickPlayer(anyString());
+            verify(offlinePlayer, never()).kick(any(Component.class));
         }
     }
 
@@ -3672,36 +3602,14 @@ class LoginServiceTest {
     }
 
     private void runPanelPublicationInline() {
-        BukkitScheduler scheduler = spy(Bukkit.getScheduler());
-        doAnswer(invocation -> {
-            ((Runnable) invocation.getArgument(1)).run();
-            return mock(BukkitTask.class);
-        }).when(scheduler).runTask(any(Plugin.class), any(Runnable.class));
-        doReturn(scheduler).when(Bukkit.getServer()).getScheduler();
+        runInline(globalTasks);
     }
 
-    // ==================== Helper methods ====================
-
-    /**
-     * Stubs {@code Bukkit.getScheduler()} under an already-open {@code mockStatic(Bukkit.class)}
-     * block to run {@code runTask(...)} synchronously on the calling thread, and returns the
-     * fake scheduler so callers can add further stubs if needed.
-     * <p>
-     * {@link LoginProtectionListener#presentCredentialPrompt} now dispatches its text-prompt
-     * branch through {@code Bukkit.getScheduler().runTask(...)} the same way its GUI branch
-     * already did, so every test that fully mocks {@code Bukkit} (which otherwise makes {@code
-     * Bukkit.getScheduler()} return {@code null}) and then exercises a credential-invalidating
-     * path against an online player must stub the scheduler too, or the text branch NPEs.
-     */
-    private BukkitScheduler stubSchedulerToRunSynchronously(MockedStatic<Bukkit> bukkitMock) {
-        BukkitScheduler fakeScheduler = mock(BukkitScheduler.class);
-        doAnswer(invocation -> {
-            Runnable runnable = invocation.getArgument(1);
-            runnable.run();
-            return mock(BukkitTask.class);
-        }).when(fakeScheduler).runTask(any(Plugin.class), any(Runnable.class));
-        bukkitMock.when(Bukkit::getScheduler).thenReturn(fakeScheduler);
-        return fakeScheduler;
+    private static void runInline(TaskContext context) {
+        when(context.run(any())).thenAnswer(call -> {
+            call.<Runnable>getArgument(0).run();
+            return mock(TaskHandle.class);
+        });
     }
 
     private String hashPasswordForTest(String password, String salt) {
@@ -3746,7 +3654,7 @@ class LoginServiceTest {
 
         /** The error line a site logs when its row is gone: its own line, a colon, then the shared reason. */
         private String line(String failureKey) {
-            return zhLine(failureKey) + ": " + zhLine("log_account_row_gone");
+            return logLine(failureKey) + ": " + logLine("log_account_row_gone");
         }
 
         @Test
@@ -3795,7 +3703,7 @@ class LoginServiceTest {
 
             try (MockedStatic<Bukkit> bukkitMock = mockStatic(Bukkit.class)) {
                 bukkitMock.when(() -> Bukkit.getPlayer(playerUuid)).thenReturn(player);
-                stubSchedulerToRunSynchronously(bukkitMock);
+                bukkitMock.when(Bukkit::isPrimaryThread).thenReturn(true);
 
                 assertThat(service.changePassword(playerUuid, "password123", "newPass123")).isFalse();
                 assertThat(service.resetPassword(playerUuid)).isNull();
@@ -3818,17 +3726,16 @@ class LoginServiceTest {
                 "Failed to access entity fields", new IllegalAccessException(reason));
     }
 
-    /** The Chinese catalogue's console line for {@code key}, or a marker naming the missing key. */
-    private static String zhLine(String key) {
-        String text = CatalogueText.entries("zh").get(key);
-        return text == null ? "<lang/zh has no " + key + ">" : text;
+    private String logLine(String key) {
+        return LoginText.serverPlain(messages, "login.log." + key.substring("log_".length()));
     }
 
-    /** The English catalogue's chat line for {@code key} with colour codes applied, or a marker. */
-    private static String enLine(String key) {
-        String text = CatalogueText.entries("en").get(key);
-        return text == null ? "<lang/en has no " + key + ">"
-                : org.bukkit.ChatColor.translateAlternateColorCodes('&', text);
+    private Component englishAuthLine(String key) {
+        return messages.render(messages.key("login.auth." + key), Locale.US);
+    }
+
+    private static String plain(Component component) {
+        return PlainTextComponentSerializer.plainText().serialize(component);
     }
 
 }
