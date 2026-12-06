@@ -38,6 +38,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.scheduler.paper.FoliaEntityScheduler;
 
@@ -72,6 +73,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -517,6 +519,29 @@ class LoginServicePanelTest {
             assertMessage("panel_timeout_resumed", 0);
         }
 
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = LinkFailure.class, names = {"RATE_LIMITED", "NOT_PERMITTED"})
+        @DisplayName("a gateway refusal leaves the player logged out with nothing pending, so the next /panel gets a link and the pause line")
+        void refusalLeavesNothingSoTheNextPanelGetsALink(LinkFailure failure) {
+            service.onPlayerJoin(player);
+            failWith(failure);
+
+            assertThat(requestLink().isSuccess()).isFalse();
+            service.announcePanelPause(player); // what /panel would do if it wrongly delivered a link
+
+            assertThat(service.isLoggedIn(playerUuid)).isFalse();
+            assertThat(service.hasPendingPanelRequest(playerUuid)).isFalse();
+            assertMessage("panel_timeout_paused", 0);
+
+            port.answer = port::created;
+            String link = openLink();
+
+            assertThat(service.isPanelRequestCurrent(playerUuid, link, service.getInvalidationGeneration(playerUuid)))
+                    .isTrue();
+            assertMessage("panel_timeout_paused", 1);
+            assertMessage("panel_timeout_resumed", 0);
+        }
+
         @Test
         @DisplayName("a failure cleans only its own request: an earlier link stays pending and current")
         void failureCleansOnlyItsOwnRequest() {
@@ -672,6 +697,9 @@ class LoginServicePanelTest {
             assertThat(service.hasPendingPanelRequest(playerUuid)).isFalse();
             assertMessage("panel_outcome_expired", 1);
             assertMessage("panel_timeout_resumed", 1);
+            InOrder order = inOrder(player);
+            order.verify(player).sendMessage(text("panel_outcome_expired"));
+            order.verify(player).sendMessage(text("panel_timeout_resumed"));
             assertKicked(0);
 
             advance(4);                       // 4 s after the resume
