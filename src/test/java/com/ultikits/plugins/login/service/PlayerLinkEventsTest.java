@@ -52,6 +52,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -659,6 +660,47 @@ class PlayerLinkEventsTest {
         }
 
         @Test
+        @DisplayName("a linked web account asking for a game account the player already has: signed in, the login counted, the account untouched, account_exists")
+        void linkedAccountAskingForAnExistingAccountCountsTheLogin() throws Exception {
+            AccountData existing = setAccount("hash", "salt");
+            existing.setRegisterIp("10.0.0.9");
+            int loginsBefore = existing.getLoginCount();
+            service.onPlayerJoin(player);
+            String link = openLink();
+
+            assertThat(deliver(completion("C1", link, LinkProof.LINKED_WEB_ACCOUNT, true)))
+                    .isEqualTo(CompletionResult.ACCOUNT_EXISTS);
+
+            assertThat(service.isLoggedIn(playerUuid)).isTrue();
+            assertMessage("panel_signed_in", 1);
+            assertMessage("panel_backup_password_hint", 0);
+            assertThat(existing.getLoginCount()).isEqualTo(loginsBefore + 1);
+            assertThat(existing.getPlayerUuid()).isEqualTo(playerUuid.toString());
+            assertThat(existing.getPlayerName()).isEqualTo("TestPlayer");
+            assertThat(existing.getRegisterIp()).isEqualTo("10.0.0.9");
+            assertThat(existing.getPasswordHash()).as("the game password is not touched").isEqualTo("hash");
+            assertThat(existing.getSalt()).isEqualTo("salt");
+            verify(dataOperator, never()).insert(any(AccountData.class));
+        }
+
+        @Test
+        @DisplayName("the account a web registration creates has its first login counted: login count 1")
+        void webRegistrationCountsTheFirstLogin() throws Exception {
+            List<AccountData> rows = new ArrayList<>();
+            when(mockQuery.list()).thenAnswer(query -> new ArrayList<>(rows));
+            doAnswer(insert -> rows.add(insert.getArgument(0))).when(dataOperator).insert(any(AccountData.class));
+            service.onPlayerJoin(player);
+            String link = openLink();
+
+            assertThat(deliver(completion("C1", link, LinkProof.WEB_REGISTRATION, true)))
+                    .isEqualTo(CompletionResult.CREATED);
+
+            assertThat(rows).hasSize(1);
+            assertThat(rows.get(0).getLoginCount()).isEqualTo(1);
+            verify(dataOperator).updateCounted(rows.get(0));
+        }
+
+        @Test
         @DisplayName("max-register-per-ip reached by completion time -> nothing created, nobody logged in, the limit line, countdown resumes, registration_rejected")
         void limitReachedAtCompletion() throws Exception {
             setAccount(null, null);
@@ -725,6 +767,27 @@ class PlayerLinkEventsTest {
         }
 
         @Test
+        @DisplayName("no account and none requested: the resume line, then the red not-registered line, and nothing else")
+        void notRegisteredLineFollowsTheResumeLine() throws Exception {
+            when(player.locale()).thenReturn(Locale.US);
+            setAccount(null, null);
+            service.onPlayerJoin(player);
+            String link = openLink();
+            clearInvocations(player);
+
+            assertThat(deliver(completion("C1", link, LinkProof.LINKED_WEB_ACCOUNT, false)))
+                    .isEqualTo(CompletionResult.NOT_REQUESTED);
+
+            ArgumentCaptor<Component> delivered = ArgumentCaptor.forClass(Component.class);
+            verify(player, times(2)).sendMessage(delivered.capture());
+            assertThat(delivered.getAllValues()).containsExactly(
+                    Component.text("Your login countdown has resumed. Log in before it runs out.", NamedTextColor.YELLOW),
+                    Component.text("You are not registered in game on this server, so the web panel cannot log you in. "
+                            + "Use /register <password> <confirm> first.", NamedTextColor.RED));
+            assertThat(service.isLoggedIn(playerUuid)).isFalse();
+        }
+
+        @Test
         @DisplayName("a failed last-login write still logs the player in and is logged with its reason")
         void failedLastLoginWriteStillLogsIn() throws Exception {
             when(dataOperator.updateCounted(any(AccountData.class))).thenReturn(0);
@@ -762,6 +825,32 @@ class PlayerLinkEventsTest {
 
             verify(dataOperator, times(1)).insert(any(AccountData.class));
             assertThat(service.isLoggedIn(playerUuid)).isFalse();
+            verify(player, never()).sendMessage(any(Component.class));
+        }
+
+        @Test
+        @DisplayName("the same completion id again while the player is still online and logged in: the same result, one account still at login count 1, no second write, no new line")
+        void duplicateWhileStillOnlineChangesNothing() throws Exception {
+            // Lookups read the rows actually inserted, as a real store does, so a redelivery that was handled again
+            // would find the account it created.
+            List<AccountData> rows = new ArrayList<>();
+            when(mockQuery.list()).thenAnswer(query -> new ArrayList<>(rows));
+            doAnswer(insert -> rows.add(insert.getArgument(0))).when(dataOperator).insert(any(AccountData.class));
+            service.onPlayerJoin(player);
+            String link = openLink();
+            LinkCompletion c1 = completion("C1", link, LinkProof.WEB_REGISTRATION, true);
+            assertThat(deliver(c1)).isEqualTo(CompletionResult.CREATED);
+            assertThat(rows).hasSize(1);
+            assertThat(rows.get(0).getLoginCount()).isEqualTo(1);
+            clearInvocations(player);
+
+            assertThat(deliver(c1)).isEqualTo(CompletionResult.CREATED);
+
+            assertThat(rows).hasSize(1);
+            assertThat(rows.get(0).getLoginCount()).as("the redelivery counts no second login").isEqualTo(1);
+            verify(dataOperator, times(1)).insert(any(AccountData.class));
+            verify(dataOperator, times(1)).updateCounted(any(AccountData.class));
+            assertThat(service.isLoggedIn(playerUuid)).isTrue();
             verify(player, never()).sendMessage(any(Component.class));
         }
 
@@ -1244,6 +1333,82 @@ class PlayerLinkEventsTest {
                     Component.text("Your login countdown has resumed. Log in before it runs out.", NamedTextColor.YELLOW));
             assertThat(service.hasPendingPanelRequest(playerUuid)).isFalse();
             assertCountdownResumedWithTheTimeLeft();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '|', value = {
+                "EXPIRED   | Your web panel link has expired. Run /panel again for a new one.        | RED",
+                "CANCELLED | You cancelled the web panel sign-in. Run /panel again for a new link.   | YELLOW",
+                "DENIED    | The web panel sign-in was declined. Run /panel again for a new link.   | RED"
+        })
+        @DisplayName("each reason's line comes once, in its colour, followed by the resume line")
+        void eachReasonLineComesBeforeTheResumeLine(LinkExpiry.Reason reason, String line, String colour) {
+            when(player.locale()).thenReturn(Locale.US);
+            String link = joinAndOpenLinkLate();
+            clearInvocations(player);
+
+            port.handler.onExpired(new LinkExpiry(link, playerUuid, reason));
+            runMainThread();
+
+            ArgumentCaptor<Component> delivered = ArgumentCaptor.forClass(Component.class);
+            verify(player, times(2)).sendMessage(delivered.capture());
+            assertThat(delivered.getAllValues()).containsExactly(
+                    Component.text(line, NamedTextColor.NAMES.value(colour.toLowerCase(Locale.ROOT))),
+                    Component.text("Your login countdown has resumed. Log in before it runs out.", NamedTextColor.YELLOW));
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        @DisplayName("a held create answered after a newer /panel, together with its cancellation: no line for it, the newer link keeps the pause and completes")
+        void heldCreateCancelledOnArrivalLeavesTheNewerLinkPending() throws Exception {
+            service.onPlayerJoin(player);
+            CompletableFuture<LinkCreation> held = new CompletableFuture<>();
+            CountDownLatch heldReached = new CountDownLatch(1);
+            // The first create takes the held answer before it signals; every later create is answered at once.
+            // Choosing the answer per call (not by swapping port.answer after the signal) leaves no window in which
+            // the first create could read the swapped answer.
+            AtomicInteger creates = new AtomicInteger();
+            port.answer = () -> {
+                if (creates.getAndIncrement() == 0) {
+                    heldReached.countDown();
+                    return held;
+                }
+                return CompletableFuture.completedFuture(LinkCreation.created("LB", LINK_URL + "LB",
+                        Instant.ofEpochMilli(now[0] + 300_000L), EnumSet.of(LinkProof.LINKED_WEB_ACCOUNT)));
+            };
+            CompletableFuture<LoginService.PanelLinkResult> first =
+                    CompletableFuture.supplyAsync(() -> service.requestPanelLink(player));
+            assertThat(heldReached.await(10, TimeUnit.SECONDS)).as("the first create is in flight").isTrue();
+            String newer = openLink();
+            assertThat(newer).isEqualTo("LB");
+            assertMessage("panel_timeout_paused", 1);
+
+            // The gateway answers the held create and cancels that older link in one write.
+            AtomicLong cell = ((Map<UUID, AtomicLong>) field("invalidationGenerations")).get(playerUuid);
+            synchronized (cell) {
+                held.complete(LinkCreation.created("LA", LINK_URL + "LA", Instant.ofEpochMilli(now[0] + 300_000L),
+                        EnumSet.of(LinkProof.LINKED_WEB_ACCOUNT)));
+                port.handler.onExpired(new LinkExpiry("LA", playerUuid, LinkExpiry.Reason.CANCELLED));
+            }
+            runMainThread();
+            LoginService.PanelLinkResult older = first.get(10, TimeUnit.SECONDS);
+
+            assertThat(older.isSuccess()).isTrue();
+            assertThat(older.getLinkId()).isEqualTo("LA");
+            long generation = service.getInvalidationGeneration(playerUuid);
+            assertThat(service.isPanelRequestCurrent(playerUuid, "LA", generation)).isFalse();
+            assertThat(service.isPanelRequestSuperseded(playerUuid, "LA"))
+                    .as("/panel delivers this result silently (PanelCommandTest#successfulSupersededLinkEndsSilently)")
+                    .isTrue();
+            assertThat(service.isPanelRequestCurrent(playerUuid, newer, generation)).isTrue();
+            assertThat(paused()).isTrue();
+            assertMessage("panel_link_cancelled", 0);
+            assertMessage("panel_timeout_resumed", 0);
+
+            assertThat(deliver(completion("C1", newer, LinkProof.LINKED_WEB_ACCOUNT, false)))
+                    .isEqualTo(CompletionResult.NOT_REQUESTED);
+            assertThat(service.isLoggedIn(playerUuid)).isTrue();
+            assertMessage("panel_signed_in", 1);
         }
 
         @Test
