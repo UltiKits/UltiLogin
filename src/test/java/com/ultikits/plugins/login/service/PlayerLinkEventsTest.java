@@ -52,6 +52,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -828,18 +829,27 @@ class PlayerLinkEventsTest {
         }
 
         @Test
-        @DisplayName("the same completion id again while the player is still online and logged in: the same result, no second account, no new line")
+        @DisplayName("the same completion id again while the player is still online and logged in: the same result, one account still at login count 1, no second write, no new line")
         void duplicateWhileStillOnlineChangesNothing() throws Exception {
-            setAccount(null, null);
+            // Lookups read the rows actually inserted, as a real store does, so a redelivery that was handled again
+            // would find the account it created.
+            List<AccountData> rows = new ArrayList<>();
+            when(mockQuery.list()).thenAnswer(query -> new ArrayList<>(rows));
+            doAnswer(insert -> rows.add(insert.getArgument(0))).when(dataOperator).insert(any(AccountData.class));
             service.onPlayerJoin(player);
             String link = openLink();
             LinkCompletion c1 = completion("C1", link, LinkProof.WEB_REGISTRATION, true);
             assertThat(deliver(c1)).isEqualTo(CompletionResult.CREATED);
+            assertThat(rows).hasSize(1);
+            assertThat(rows.get(0).getLoginCount()).isEqualTo(1);
             clearInvocations(player);
 
             assertThat(deliver(c1)).isEqualTo(CompletionResult.CREATED);
 
+            assertThat(rows).hasSize(1);
+            assertThat(rows.get(0).getLoginCount()).as("the redelivery counts no second login").isEqualTo(1);
             verify(dataOperator, times(1)).insert(any(AccountData.class));
+            verify(dataOperator, times(1)).updateCounted(any(AccountData.class));
             assertThat(service.isLoggedIn(playerUuid)).isTrue();
             verify(player, never()).sendMessage(any(Component.class));
         }
@@ -1354,14 +1364,23 @@ class PlayerLinkEventsTest {
             service.onPlayerJoin(player);
             CompletableFuture<LinkCreation> held = new CompletableFuture<>();
             CountDownLatch heldReached = new CountDownLatch(1);
-            port.answer = () -> held;
-            port.duringCreate = heldReached::countDown;
+            // The first create takes the held answer before it signals; every later create is answered at once.
+            // Choosing the answer per call (not by swapping port.answer after the signal) leaves no window in which
+            // the first create could read the swapped answer.
+            AtomicInteger creates = new AtomicInteger();
+            port.answer = () -> {
+                if (creates.getAndIncrement() == 0) {
+                    heldReached.countDown();
+                    return held;
+                }
+                return CompletableFuture.completedFuture(LinkCreation.created("LB", LINK_URL + "LB",
+                        Instant.ofEpochMilli(now[0] + 300_000L), EnumSet.of(LinkProof.LINKED_WEB_ACCOUNT)));
+            };
             CompletableFuture<LoginService.PanelLinkResult> first =
                     CompletableFuture.supplyAsync(() -> service.requestPanelLink(player));
             assertThat(heldReached.await(10, TimeUnit.SECONDS)).as("the first create is in flight").isTrue();
-            port.answer = null;
-            port.duringCreate = () -> { };
             String newer = openLink();
+            assertThat(newer).isEqualTo("LB");
             assertMessage("panel_timeout_paused", 1);
 
             // The gateway answers the held create and cancels that older link in one write.
