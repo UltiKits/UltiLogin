@@ -89,7 +89,7 @@ class LegacyAccountPaperIT {
         stage(directory, port);
         try (var paper = new PaperProcess(directory)) {
             paper.await("Paper startup", () -> paper.log().matches("(?s).*Done \\(.*?s\\)! For help.*"), 180);
-            assertThat(paper.log()).contains("UltiLogin loaded! Version: 3.0.0-SNAPSHOT");
+            assertThat(paper.log()).contains("UltiLogin loaded! Version: " + BuiltModule.version(Path.of("target")));
             paper.console("legacyaccountread");
             paper.await("data-operator readback", () -> paper.log().contains("ACCOUNT_READ_COMPLETE"), 15);
             assertThat(paper.log()).contains("ACCOUNT_ROWS=1\n");
@@ -148,7 +148,7 @@ class LegacyAccountPaperIT {
         try (InputStream fixture = resource("/legacy-account/UltiLogin-2.1.0.db")) {
             Files.copy(fixture, database);
         }
-        Files.copy(Path.of("target", "UltiLogin-3.0.0-SNAPSHOT.jar"), moduleDirectory.resolve("UltiLogin.jar"));
+        Files.copy(BuiltModule.jar(Path.of("target"), "UltiLogin"), moduleDirectory.resolve("UltiLogin.jar"));
         Path frameworkJar = Path.of(UltiTools.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         Files.copy(frameworkJar, plugins.resolve("UltiTools-API.jar"));
         try (var probe = new JarOutputStream(Files.newOutputStream(plugins.resolve("LegacyAccountProbe.jar")))) {

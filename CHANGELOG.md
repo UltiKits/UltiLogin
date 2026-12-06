@@ -5,7 +5,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-## [Unreleased]
+## [3.0.0] - 2026-12-07
 
 - Migrate to UltiTools-API 7.1.0. Built-in login messages and keypad titles follow the recipient's language;
   the module no longer writes translated defaults into `login.yml`. Custom values in that file keep their
