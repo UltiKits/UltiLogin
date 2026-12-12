@@ -118,6 +118,16 @@ class PluginMetadataTest {
     }
 
     @Test
+    void readmeDocumentsChangePasswordPermission() throws IOException {
+        String readme = read(projectFile("README.md"));
+        String row = readme.lines()
+                .filter(line -> line.startsWith("| `ultilogin.changepassword` |"))
+                .findFirst().orElseThrow();
+        assertThat(row.split("\\|")[2].trim()).isEqualTo("op");
+        assertThat(readme).contains("permission set ultilogin.changepassword true");
+    }
+
+    @Test
     @DisplayName("the README's badge and every framework minimum in its prose name UltiTools-API 7.1.0")
     void readmeNamesTheDeclaredFloor() throws Exception {
         String text = read(projectFile("README.md"));
