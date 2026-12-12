@@ -237,7 +237,7 @@ max-register-per-ip: 0      # 同一IP最大注册数（0为不限制，默认�
 # ==================== GUI 模式设置 ====================
 gui-mode:
   enabled: false            # 启用GUI登录模式
-  password-length: 4        # GUI模式密码位数（数字0-9）
+  password-length: 4        # GUI 模式密码长度为 1–9 位，默认 4 位，每位可输入 0–9
   title-login: "&6请输入密码"
   title-register: "&6请设置密码"
   title-confirm: "&6请再次输入密码"
