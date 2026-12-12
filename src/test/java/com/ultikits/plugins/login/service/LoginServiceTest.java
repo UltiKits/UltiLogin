@@ -3050,24 +3050,20 @@ class LoginServiceTest {
         }
 
         @Test
-        @DisplayName("Should store original location on join")
-        void storeOriginalLocation() throws Exception {
-            Location mockLoc = mock(Location.class);
-            Location clonedLoc = mock(Location.class);
-            when(mockLoc.clone()).thenReturn(clonedLoc);
-            when(player.getLocation()).thenReturn(mockLoc);
+        void preservesExternalTeleport() {
             when(config.isSessionEnabled()).thenReturn(false);
-            when(config.isBlindEffect()).thenReturn(false);
             when(config.isSpawnLocationEnabled()).thenReturn(false);
-            when(mockQuery.list()).thenReturn(Collections.emptyList());
+            Location join = new Location(null, 1, 64, 1);
+            Location rescue = new Location(null, 2, 65, 2);
+            when(player.getLocation()).thenReturn(join);
 
             service.onPlayerJoin(player);
+            player.teleport(rescue);
+            when(player.getLocation()).thenReturn(rescue);
+            service.completeLogin(player);
 
-            @SuppressWarnings("unchecked")
-            Map<UUID, Location> originalLocations =
-                    (Map<UUID, Location>) getFieldValue(service, "originalLocations");
-            assertThat(originalLocations).containsKey(playerUuid);
-            assertThat(originalLocations.get(playerUuid)).isSameAs(clonedLoc);
+            verify(player, times(1)).teleport(rescue);
+            verify(player, never()).teleport(join);
         }
 
         @Test

@@ -1099,9 +1099,6 @@ public class LoginService {
         loggedInPlayers.put(uuid, false);
         joinTimes.put(uuid, clock.getAsLong());
         
-        // Store original location
-        originalLocations.put(uuid, player.getLocation().clone());
-        
         // Check session
         if (hasValidSession(player)) {
             completeLogin(player);
@@ -1178,7 +1175,7 @@ public class LoginService {
 
         // Restore original location if we teleported to spawn. The check is on the entry's
         // presence, not the *current* value of spawn-location.enabled: the entry is the record
-        // that a teleport actually happened (recorded by onPlayerJoin / applyNoSessionProtections
+        // that a teleport actually happened (recorded by applyNoSessionProtections
         // at teleport time). Gating this on the current config instead stranded a player at spawn
         // and discarded their saved location if the setting was flipped to false between the
         // teleport and this call (PR #18).
