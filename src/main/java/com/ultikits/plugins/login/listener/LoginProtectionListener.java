@@ -71,11 +71,9 @@ import java.util.UUID;
  *
  * <h2>Sibling listener</h2>
  *
- * {@link LoginProtectionPaperListener} carries the stable recipe-book hook. Mount, item-pick,
- * sign-open and equipment-swap hooks are independently probed and manually registered by UltiLogin;
- * their optional typed listeners live outside the component-scan root. One missing handler parameter
- * would otherwise disable a whole listener during reflection. Modern and legacy mount hooks both
- * delegate to {@link #protectMount} on this same bean, sharing its connection-identity state.
+ * The framework registers the recipe-book, mount, item-pick, sign-open and equipment-swap
+ * listeners alongside this bean. The mount listener delegates to {@link #protectMount}
+ * so it shares this bean's connection state.
  *
  * <h2>One event covered defensively</h2>
  *

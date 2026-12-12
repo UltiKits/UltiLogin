@@ -445,8 +445,8 @@ UltiLogin 启用期间会在服务器日志（Log4j 根日志器）上挂一个�
 
 ## 升级到 3.x / Upgrading to 3.x
 
-- 旧密码含字面双引号时，用原命令文本可能无法登录。请由管理员在游戏内执行 `/logadmin reset <player>` 并私下转交新密码。
-  Passwords containing literal double quotes may no longer work with the same command text. Have an administrator
+- 旧密码以字面双引号开头时，用原命令文本可能无法登录。请由管理员在游戏内执行 `/logadmin reset <player>` 并私下转交新密码。
+  Passwords starting with a double quote may no longer work with the same command text. Have an administrator
   run `/logadmin reset <player>` in game and share the generated password privately.
 - `lang/` 下的自定义翻译不会自动迁移。按[迁移对照表](docs/migration-6x-to-7x.md)将它们改成 MiniMessage，
   写入 `plugins/UltiTools/pluginConfig/UltiLogin/messages/<locale>.yml`。

@@ -3,7 +3,8 @@ package com.ultikits.plugins.login.util;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Conditional framework requirement for server API compatibility, independent of Bukkit. */
+/** @deprecated Retained for callers of the 2.x version check. The framework now controls admission. */
+@Deprecated
 public final class RuntimeCompatibility {
     private static final Pattern VERSION = Pattern.compile(
             "^(\\d+)\\.(\\d+)(?:\\.(\\d+))?(?:-[A-Za-z0-9][A-Za-z0-9.+-]*)?$");

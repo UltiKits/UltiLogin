@@ -9,13 +9,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 
 /**
- * The stable Paper recipe-book protection, available throughout the measured event matrix.
- *
- * <p>A missing parameter type makes Bukkit's listener-method reflection fail for the entire class
- * (measured in JavaPluginLoader#createRegisteredListeners, Paper API 1.21.11). The framework also
- * reflects methods before filtering component annotations. Item-pick, sign-open and equipment-swap
- * therefore have independent listeners outside the component-scan root, constructed only after
- * UltiLogin probes their event classes. A missing hook cannot cost this recipe-book protection.
+ * Paper recipe-book protection.
  *
  * <p>All protections run at LOWEST without ignoreCancelled, preserving the existing convention:
  * another plugin running later can deliberately undo the cancellation.
