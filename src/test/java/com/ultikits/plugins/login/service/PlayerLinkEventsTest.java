@@ -408,9 +408,13 @@ class PlayerLinkEventsTest {
         assertPrecheckFailure();
     }
 
+    private LoginService.PanelLinkResult requestOnWorker() {
+        return CompletableFuture.supplyAsync(() -> service.requestPanelLink(player)).join();
+    }
+
     private void assertPrecheckFailure() {
         AtomicReference<LoginService.PanelLinkResult> result = new AtomicReference<>();
-        org.assertj.core.api.Assertions.assertThatCode(() -> result.set(service.requestPanelLink(player)))
+        org.assertj.core.api.Assertions.assertThatCode(() -> result.set(requestOnWorker()))
                 .as("a database precheck failure must return a result, not kill the command worker")
                 .doesNotThrowAnyException();
         assertThat(result.get().isSuccess()).isFalse();
@@ -422,10 +426,78 @@ class PlayerLinkEventsTest {
     }
 
     @Test
+    void rejectsMainThreadBeforeCreate() {
+        service.setPanelCreateCap(1);
+        assertThat(Bukkit.isPrimaryThread()).isTrue();
+        assertThat(service.requestPanelLink(player).isSuccess()).isFalse();
+        assertThat(port.next).as("no create on the server thread").isEqualTo(1);
+        assertThat(mainThread).isEmpty();
+    }
+
+    @Test
+    void refusesRegistrationForAnotherRequester() throws Exception {
+        setAccount(null, null);
+        String link = openLink();
+        LinkCompletion other = new LinkCompletion("OTHER", link, LinkProof.WEB_REGISTRATION,
+                UUID.randomUUID(), "Other", true, "webuser");
+
+        assertThat(deliver(other)).isEqualTo(CompletionResult.REGISTRATION_REJECTED);
+        verify(dataOperator, never()).insert(any(AccountData.class));
+        assertThat(service.hasPendingPanelRequest(playerUuid)).isTrue();
+    }
+
+    @Test
+    void quitBeforeWorkerRejectsCapturedGeneration() throws Exception {
+        long generation = service.getInvalidationGeneration(playerUuid);
+        service.onPlayerQuit(player);
+
+        var request = CompletableFuture.supplyAsync(() -> service.requestPanelLink(player, generation));
+        request.whenComplete((result, error) -> mainThread.add(() -> { }));
+        Runnable task = mainThread.poll(10, TimeUnit.SECONDS);
+        assertThat(task).isNotNull();
+        task.run();
+
+        assertThat(request.get(10, TimeUnit.SECONDS).isSuccess()).isFalse();
+        assertThat(service.hasPendingPanelRequest(playerUuid)).isFalse();
+        assertThat(port.next).isEqualTo(1);
+    }
+
+    @Test
+    void rejectsRegistrationForAnotherExistingPlayer() throws Exception {
+        setAccount(null, null);
+        String link = openLink();
+        UUID otherId = UUID.randomUUID();
+        Player other = UltiLoginTestHelper.createMockPlayer("Other", otherId);
+        doReturn(other).when(server).getPlayer(otherId);
+        AccountData account = UltiLoginTestHelper.createSampleAccount(otherId, "Other", "hash", "salt");
+        when(mockQuery.list()).thenReturn(Collections.singletonList(account));
+
+        var result = deliver(new LinkCompletion("OTHER", link, LinkProof.WEB_REGISTRATION,
+                otherId, "Other", true, "webuser"));
+
+        assertThat(result).isEqualTo(CompletionResult.REGISTRATION_REJECTED);
+        verify(other, never()).sendMessage(any(Component.class));
+        assertThat(service.hasPendingPanelRequest(playerUuid)).isTrue();
+    }
+
+    @Test
+    void logsDiscardedPublication() throws Exception {
+        CompletableFuture<LoginService.PanelLinkResult> request =
+                CompletableFuture.supplyAsync(() -> service.requestPanelLink(player));
+        Runnable publish = mainThread.poll(10, TimeUnit.SECONDS);
+        assertThat(publish).isNotNull();
+        service.onPlayerQuit(player);
+        publish.run();
+
+        assertThat(request.get(10, TimeUnit.SECONDS).isSuccess()).isFalse();
+        verify(UltiLoginTestHelper.getMockLogger()).info(service.logText("login.log.panel_link_discarded"));
+    }
+
+    @Test
     void aQueuedPublicationCannotResurrectATimedOutRequest() throws Exception {
         service.onPlayerJoin(player);
         service.setPanelCreateCap(1);
-        LoginService.PanelLinkResult result = service.requestPanelLink(player);
+        LoginService.PanelLinkResult result = requestOnWorker();
         assertThat(result.isSuccess()).isFalse();
         assertThat(mainThread).hasSize(1);
         runMainThread();
@@ -435,6 +507,7 @@ class PlayerLinkEventsTest {
 
     @Test
     void interruptionEndsTheRequestAndPreservesTheInterrupt() throws Exception {
+        doReturn(false).when(server).isPrimaryThread();
         Thread.currentThread().interrupt();
         try {
             assertThat(service.requestPanelLink(player).isSuccess()).isFalse();
@@ -449,14 +522,14 @@ class PlayerLinkEventsTest {
     @Test
     void unschedulablePublicationEndsTheRequest() {
         doThrow(new IllegalStateException("disabled")).when(publicationQueue).run(any());
-        assertThat(service.requestPanelLink(player).isSuccess()).isFalse();
+        assertThat(requestOnWorker().isSuccess()).isFalse();
         assertThat(service.hasPendingPanelRequest(playerUuid)).isFalse();
     }
 
     @Test
     void synchronousCreateFailureCleansItsOwnRequest() {
         port.answer = () -> { throw new IllegalStateException("create refused"); };
-        assertThat(service.requestPanelLink(player).getFailure()).isEqualTo(LoginService.PanelLinkResult.Failure.GENERIC);
+        assertThat(requestOnWorker().getFailure()).isEqualTo(LoginService.PanelLinkResult.Failure.GENERIC);
         assertThat(service.hasPendingPanelRequest(playerUuid)).isFalse();
     }
 
@@ -983,7 +1056,7 @@ class PlayerLinkEventsTest {
             assertThat(rows.get(0).getLastIp()).isEqualTo("127.0.0.1");
             assertThat(deliver(event)).as("recorded success stays success even though the cap is now reached")
                     .isEqualTo(CompletionResult.CREATED);
-            assertThat(service.requestPanelLink(player).getFailure()).as("the saved address now counts")
+            assertThat(requestOnWorker().getFailure()).as("the saved address now counts")
                     .isEqualTo(LoginService.PanelLinkResult.Failure.IP_LIMIT);
             verify(dataOperator, times(1)).insert(any(AccountData.class));
         }
@@ -1159,7 +1232,7 @@ class PlayerLinkEventsTest {
         void createReceiptRetainsAddressEvenWhenPublicationTimesOut() throws Exception {
             setAccount(null, null);
             service.setPanelCreateCap(1);
-            assertThat(service.requestPanelLink(player).isSuccess()).isFalse();
+            assertThat(requestOnWorker().isSuccess()).isFalse();
             runMainThread();
             when(config.getMaxRegisterPerIp()).thenReturn(1);
             oneAccountAlreadyFromThisAddress();

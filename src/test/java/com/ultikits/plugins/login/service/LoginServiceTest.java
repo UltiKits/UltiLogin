@@ -2472,6 +2472,7 @@ class LoginServiceTest {
                     (Map<UUID, String>) getFieldValue(service, "latestPanelRequest");
             loggedInPlayers.put(playerUuid, Boolean.TRUE);
             joinTimes.put(playerUuid, System.currentTimeMillis());
+            service.getInvalidationGeneration(playerUuid); // Capture before inserting, as /panel does.
             pendingPanelRequests.put("in-flight", playerUuid);
             latestPanelRequest.put(playerUuid, "in-flight");
 
@@ -3229,6 +3230,7 @@ class LoginServiceTest {
                     (Map<String, UUID>) getFieldValue(service, "pendingPanelRequests");
 
             UUID otherPlayer = UUID.randomUUID();
+            service.getInvalidationGeneration(playerUuid); // Capture before inserting, as /panel does.
             pendingPanelRequests.put("quit-link", playerUuid);
             pendingPanelRequests.put("other-link", otherPlayer);
 
@@ -3478,7 +3480,8 @@ class LoginServiceTest {
             long capturedGeneration = service.getInvalidationGeneration(playerUuid);
             service.invalidateSession(playerUuid);
 
-            LoginService.PanelLinkResult result = service.requestPanelLink(player, capturedGeneration);
+            LoginService.PanelLinkResult result = java.util.concurrent.CompletableFuture
+                    .supplyAsync(() -> service.requestPanelLink(player, capturedGeneration)).join();
 
             assertThat(result.isSuccess())
                     .as("a panel link request captured before an invalidation must not be published")
@@ -3500,7 +3503,8 @@ class LoginServiceTest {
 
             long capturedGeneration = service.getInvalidationGeneration(playerUuid);
 
-            LoginService.PanelLinkResult result = service.requestPanelLink(player, capturedGeneration);
+            LoginService.PanelLinkResult result = java.util.concurrent.CompletableFuture
+                    .supplyAsync(() -> service.requestPanelLink(player, capturedGeneration)).join();
 
             assertThat(result.isSuccess())
                     .as("a request whose generation still matches must pass the fence and be published: %s",
@@ -3528,7 +3532,8 @@ class LoginServiceTest {
 
             long capturedGeneration = service.getInvalidationGeneration(playerUuid);
 
-            LoginService.PanelLinkResult result = service.requestPanelLink(player, capturedGeneration);
+            LoginService.PanelLinkResult result = java.util.concurrent.CompletableFuture
+                    .supplyAsync(() -> service.requestPanelLink(player, capturedGeneration)).join();
 
             assertThat(result.isSuccess()).isFalse();
             assertThat(result.getError()).contains("invalidated");

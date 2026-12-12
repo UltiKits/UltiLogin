@@ -142,6 +142,7 @@ login.log.prompt_skipped_disabling: "Skipped presenting the credential prompt to
 login.log.account_email_update_failed: "Failed to update account email"
 login.log.account_update_failed: "Failed to update account"
 login.log.password_reset_failed: "Failed to reset password"
+login.log.panel_link_discarded: "Discarded a panel link because the request was no longer active at publication."
 login.log.panel_link_failed: "Failed to request panel link: <error>"
 login.log.web_account_create_failed: "Failed to create the game account of <player> after a web registration: <error>"
 login.log.panel_link_handler_unavailable: "UltiCloud player links could not deliver sign-ins to UltiLogin (UltiTools is not ready, or another module receives them): /panel will log nobody in until UltiLogin is loaded again."

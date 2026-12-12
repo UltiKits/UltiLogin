@@ -126,7 +126,7 @@ public class LoginService {
     // Locked UUIDs (UUID -> unlock time)
     private final Map<UUID, Long> lockedUuids = new ConcurrentHashMap<>();
 
-    // Invalidation generation per player -- incremented by invalidateSession(UUID), used to
+    // Invalidation generation per player -- incremented on quit or credential invalidation, used to
     // fence panel-link requests captured before an invalidation that landed before the request
     // was actually published. See PR #18 and requestPanelLink(Player, long)'s javadoc.
     private final Map<UUID, AtomicLong> invalidationGenerations = new ConcurrentHashMap<>();
@@ -785,8 +785,7 @@ public class LoginService {
 
     /**
      * Get the current invalidation generation for a player -- a counter {@link
-     * #invalidateSession(UUID)} increments every time it runs for that player, defaulting to
-     * {@code 0} for a player who has never been invalidated.
+     * #invalidateSession(UUID)} and quit advance to invalidate previously captured requests.
      * <p>
      * Callers that schedule work asynchronously after a player-facing action (e.g. {@code
      * /panel}'s worker, which waits for the framework's create before {@link #requestPanelLink(Player,
@@ -798,8 +797,8 @@ public class LoginService {
      * @return the current invalidation generation, {@code 0} if never invalidated
      */
     public long getInvalidationGeneration(UUID playerUuid) {
-        AtomicLong generation = invalidationGenerations.get(playerUuid);
-        return generation == null ? 0L : generation.get();
+        // Register the capture before scheduling so quit can also invalidate a first request.
+        return invalidationGenerations.computeIfAbsent(playerUuid, k -> new AtomicLong()).get();
     }
 
     /**
@@ -1135,7 +1134,13 @@ public class LoginService {
         joinTimes.remove(uuid);
         // A link belongs to the connection that asked for it: a completion still in flight when the
         // player left must not log in whoever joins next under the same name (gate-1 review F1).
-        dropPendingPanelRequests(uuid);
+        AtomicLong generationCell = invalidationGenerations.get(uuid);
+        if (generationCell != null) {
+            synchronized (generationCell) {
+                generationCell.incrementAndGet();
+                dropPendingPanelRequests(uuid);
+            }
+        }
         clearPanelPause(uuid);
     }
     
@@ -1607,7 +1612,8 @@ public class LoginService {
      * that arrives before create returns. Every operation under this cell must be non-blocking. The callback queues
      * main-thread publication before either event can be queued;
      * only that task re-keys the local id to the gateway's link id, after checking the generation and local entry
-     * again. An invalidation or quit in flight discards the link. The worker waits outside the lock, for at most
+     * again. An invalidation or quit in flight discards the link and logs the discard.
+     * A main-thread caller fails immediately because publication needs that thread. The worker waits for at most
      * the local create cap (45 seconds), for publication rather than just the raw create answer. A timeout and
      * publication choose one terminal result under the same cell, so a late task cannot resurrect the request.
      * {@code PanelCommand} checks once more on the main thread ({@link #isPanelRequestCurrent(UUID, String, long)}).
@@ -1628,6 +1634,9 @@ public class LoginService {
         try {
             if (!isPanelEnabled()) {
                 return new PanelLinkResult(false, null, "Panel integration not enabled");
+            }
+            if (Bukkit.isPrimaryThread()) {
+                return new PanelLinkResult(false, null, "Panel link requests require a worker thread");
             }
             String playerName = player.getName();
             boolean authenticated = isLoggedIn(playerUuid);
@@ -1699,6 +1708,7 @@ public class LoginService {
                 } else if (cell.get() != expectedGeneration || !pendingPanelRequests.containsKey(requestId)) {
                     cleanupPanelRequest(requestId);
                     publication.complete(stalePanelCreation());
+                    plugin.getLogger().info(logText("login.log.panel_link_discarded"));
                 } else {
                     String linkId = creation.linkId();
                     long deadline = linkDeadline(creation.expiresAt());
@@ -1996,10 +2006,7 @@ public class LoginService {
     private PlayerLinkPort.CompletionResult answerLateCompletion(PlayerLinkPort.LinkCompletion completion,
                                                                   AccountData account, Player player) {
         PlayerLinkPort.CompletionResult result;
-        if (account != null) {
-            result = completion.provisionGameAccount() ? PlayerLinkPort.CompletionResult.ACCOUNT_EXISTS
-                    : PlayerLinkPort.CompletionResult.NOT_REQUESTED;
-        } else if (!completion.provisionGameAccount()) {
+        if (!completion.provisionGameAccount()) {
             result = PlayerLinkPort.CompletionResult.NOT_REQUESTED;
         } else {
             PanelLinkOrigin origin = panelLinkOrigins.get(completion.linkId());
@@ -2007,8 +2014,14 @@ public class LoginService {
                 panelLinkOrigins.remove(completion.linkId(), origin);
                 origin = null;
             }
-            String ip = origin != null && origin.playerUuid.equals(completion.playerUuid()) ? origin.ip : "";
-            if (!ip.isEmpty() && registrationLimitReached(ip)) {
+            if (origin != null && !origin.playerUuid.equals(completion.playerUuid())) {
+                // A known mismatch cannot use the unknown-address fallback or notify the unrelated player.
+                return refuse(completion, PlayerLinkPort.CompletionResult.REGISTRATION_REJECTED, null, null);
+            }
+            String ip = origin == null ? "" : origin.ip;
+            if (account != null) {
+                result = PlayerLinkPort.CompletionResult.ACCOUNT_EXISTS;
+            } else if (!ip.isEmpty() && registrationLimitReached(ip)) {
                 result = PlayerLinkPort.CompletionResult.REGISTRATION_REJECTED;
             } else {
                 result = insertWebAccount(completion.playerUuid(), completion.playerName(), ip)
