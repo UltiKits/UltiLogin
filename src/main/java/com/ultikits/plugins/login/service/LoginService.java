@@ -306,8 +306,8 @@ public class LoginService {
     }
 
     /**
-     * Install this module's handler for link completions and expiries with the framework's player-link API, after
-     * UltiLogin's registerSelf accepts the runtime compatibility gate, never from container refresh.
+     * Install this module's handler for link completions and expiries with the framework's player-link API
+     * during module registration, after container refresh.
      * The framework calls it for every completion and expiry of this server's links, including
      * completions redelivered after a restart. A framework that refuses the handler (not enabled, or another module
      * owns it) is reported once in the console: {@code /panel} can still create links, but nobody is logged in by
@@ -1133,6 +1133,8 @@ public class LoginService {
         UUID uuid = player.getUniqueId();
         loggedInPlayers.remove(uuid);
         joinTimes.remove(uuid);
+        // A retired entity task never runs its own cleanup.
+        cancelPendingCredentialGuiReopen(uuid);
         // A link belongs to the connection that asked for it: a completion still in flight when the
         // player left must not log in whoever joins next under the same name (gate-1 review F1).
         dropPendingPanelRequests(uuid);

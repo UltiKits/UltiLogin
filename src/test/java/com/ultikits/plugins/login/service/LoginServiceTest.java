@@ -1127,6 +1127,7 @@ class LoginServiceTest {
             PlayerMock recovering = MockBukkit.getMock().addPlayer("Recovering");
             UUID recoveringUuid = recovering.getUniqueId();
             AccountData account = UltiLoginTestHelper.createSampleAccount(recoveringUuid, "Recovering", "hash", "salt");
+            account.setLoginCount(7);
             when(mockQuery.list()).thenReturn(Collections.singletonList(account));
 
             when(config.getGuiLoginTitle()).thenReturn("&6Enter Password");
@@ -1144,6 +1145,7 @@ class LoginServiceTest {
             }
 
             service.completeLogin(recovering);
+            assertThat(account.getLoginCount()).as("Recovery restores access without counting a sign-in").isEqualTo(7);
 
             assertThat(service.isLoggedIn(recoveringUuid))
                     .as("a successful recovery must leave the player authenticated")
@@ -2432,6 +2434,18 @@ class LoginServiceTest {
 
             assertThat(service.hasValidSession(player)).isFalse();
         }
+    }
+
+    @Test
+    void quitCancelsAndRemovesQueuedReopen() {
+        TaskHandle reopen = mock(TaskHandle.class);
+        service.registerCredentialGuiReopenTask(playerUuid, reopen);
+
+        service.onPlayerQuit(player);
+
+        verify(reopen).cancel();
+        service.registerCredentialGuiReopenTask(playerUuid, mock(TaskHandle.class));
+        verifyNoMoreInteractions(reopen);
     }
 
     // ==================== onPlayerQuit ====================

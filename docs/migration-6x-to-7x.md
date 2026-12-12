@@ -6,11 +6,11 @@ Use UltiTools-API 7.1.0, Paper 26.3 and Java 25 for this upgrade. Stop the serve
 UltiLogin configuration and account database before replacing the module. Keep the backup outside
 the live server directory. UltiLogin still uses the existing account fields and password hashes;
 do not reset passwords that still work. For a rollback, restore the pre-upgrade backup rather
-than relying on a 6.x framework to read item data written by 7.x.
+than relying on a 6.x framework to read account and configuration data written by 7.x.
 
 升级需要 UltiTools-API 7.1.0、Paper 26.3 和 Java 25。停服后备份 UltiLogin 配置和账号数据库，
 并将备份保存在运行目录之外，再替换模块。账号字段和密码摘要保持不变；正常使用的密码不需要重置。
-如需回退，请还原升级前的备份，不要让 6.x 框架读取 7.x 写出的物品数据。
+如需回退，请还原升级前的备份，不要让 6.x 框架读取 7.x 写出的账号和配置数据。
 
 ## Passwords with double quotes
 
@@ -19,12 +19,12 @@ argument introduces a quoted value: `/login "ExamplePass"` passes `ExamplePass`,
 An unclosed quote is rejected without running the command. The same rules apply to new registrations
 and password changes.
 
-If a player's old password contained literal double quotes and their usual login command no longer
+If a player's old password started with a double quote and their usual login command no longer
 works, have an administrator run `/logadmin reset <player>` in game and privately share the generated
 password. There is no change to how stored passwords are hashed. See UltiKits/UltiTools-Reborn#1214.
 
 开头的双引号现在用于引用参数，外层引号不会计入密码，没闭合的引号会被拒绝。新注册和改密也使用这套规则。
-含字面双引号的旧密码如果无法按原方式登录，请让管理员在游戏内执行 `/logadmin reset <player>` 并私下转交生成的密码。
+以字面双引号开头的旧密码如果无法按原方式登录，请让管理员在游戏内执行 `/logadmin reset <player>` 并私下转交生成的密码。
 
 ## Custom translations
 
@@ -33,13 +33,12 @@ using the new keys below. Convert legacy color codes to MiniMessage and replace 
 `{PLAYER}` with `<player>`. The module does not import `lang/` overrides automatically.
 
 The old `log_config_default_save_failed` warning is retired because the module no longer writes
-translated defaults to `login.yml`.
+translated defaults to `login.yml`. The old runtime checks and event availability warnings also
+retired with support for older servers.
 
 | New key | Old Chinese | Old English |
 | --- | --- | --- |
 | `login.auth.login_enabled` | `UltiLogin 已启用！` | `UltiLogin has been enabled!` |
-| `login.log.runtime_incompatible` | `在 Minecraft 1.21 以下版本运行 UltiLogin 需要 UltiTools 6.4.0 或更高版本（服务端：{SERVER}，UltiTools：{FRAMEWORK}）。请更新 UltiTools。` | `UltiLogin needs UltiTools 6.4.0 or later on Minecraft versions below 1.21 (server: {SERVER}, UltiTools: {FRAMEWORK}). Please update UltiTools.` |
-| `login.log.runtime_unknown` | `UltiLogin 无法判断运行环境兼容性（服务端：{SERVER}，UltiTools：{FRAMEWORK}）；将跳过版本门禁并继续启动。` | `UltiLogin cannot determine runtime compatibility (server: {SERVER}, UltiTools: {FRAMEWORK}); continuing without the version gate.` |
 | `login.auth.login_success` | `登录成功！欢迎回来！` | `Login successful! Welcome back!` |
 | `login.auth.register_success` | `注册成功！欢迎加入服务器！` | `Registration successful! Welcome to the server!` |
 | `login.auth.wrong_password` | `&c密码错误！请重试。` | `&cWrong password! Please try again.` |
@@ -237,10 +236,6 @@ translated defaults to `login.yml`.
 | `login.config.comment.email.max.accounts.per.email` | `每个邮箱最多绑定账号数` | `Maximum accounts that can be bound to one email address` |
 | `login.config.comment.email.reward.enabled` | `启用绑定邮箱奖励` | `Enable the reward for binding an email address` |
 | `login.config.comment.email.reward.commands` | `绑定奖励命令（%player% 替换为玩家名）` | `Commands run as the binding reward (%player% is replaced with the player name)` |
-| `login.log.equipment_swap_hook_unavailable` | `专用装备槽交换登录保护钩子不可用：此服务器未提供 PlayerSwapWithEquipmentSlotEvent。其他可用的登录保护仍然生效；普通右键装备操作仍由核心交互保护阻止。` | `Dedicated equipment-slot-swap login protection hook is unavailable: this server does not provide PlayerSwapWithEquipmentSlotEvent. Other available login protections remain active; ordinary right-click equipment use is still blocked by the core interaction protection.` |
-| `login.log.mount_hook_unavailable` | `乘骑登录保护钩子不可用：此服务器既没有可用的 org.bukkit.event.entity.EntityMountEvent，也没有可用的 org.spigotmc.event.entity.EntityMountEvent。其他可用的登录保护仍然生效。` | `Mount login protection hook is unavailable: this server provides neither a usable org.bukkit.event.entity.EntityMountEvent nor org.spigotmc.event.entity.EntityMountEvent. Other available login protections remain active.` |
-| `login.log.pick_item_hook_unavailable` | `选取物品登录保护钩子不可用：此服务器未提供可用的 PlayerPickItemEvent，且没有完整覆盖选取物品的旧版等价钩子。其他可用的登录保护仍然生效。` | `Item-pick login protection hook is unavailable: this server does not provide a usable PlayerPickItemEvent, and no equivalent older hook covers item picking. Other available login protections remain active.` |
-| `login.log.open_sign_hook_unavailable` | `告示牌编辑器打开登录保护钩子不可用：此服务器未提供可用的 PlayerOpenSignEvent，且没有完整覆盖打开编辑器的旧版等价钩子。写入告示牌仍由 SignChangeEvent 阻止；其他可用的登录保护仍然生效。` | `Sign-editor-open login protection hook is unavailable: this server does not provide a usable PlayerOpenSignEvent, and no equivalent older hook covers opening the editor. Sign writing is still blocked by SignChangeEvent; other available login protections remain active.` |
 | `login.log.account_row_gone` | `已存储的账号记录已不存在，未写入任何内容` | `The stored account row no longer exists, so nothing was written` |
 | `login.log.password_filter_unavailable` | `无法安装用于遮蔽 /login、/register 等密码命令的服务器日志过滤器（{REASON}）；在安装成功之前，这些命令行会以明文写入控制台和 logs/latest.log。` | `Could not install the server log filter that masks passwords in /login, /register and the other password commands ({REASON}); until it is installed, those command lines are written to the console and logs/latest.log in plain text.` |
 | `login.log.password_filter_removal_failed` | `无法移除用于遮蔽密码命令的服务器日志过滤器（{REASON}）。` | `Could not remove the server log filter that masks password commands ({REASON}).` |

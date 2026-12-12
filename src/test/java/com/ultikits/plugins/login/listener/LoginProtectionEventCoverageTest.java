@@ -170,8 +170,7 @@ class LoginProtectionEventCoverageTest {
                     "org.bukkit.event.block.SignChangeEvent",
                     "org.bukkit.event.entity.EntityDamageByEntityEvent",
                     // Paper's own namespaces, added after a review measured them as uncovered
-                    // client-intent entry points. The dedicated equipment-swap handler lives in
-                    // the manually registered optional listener outside the component scan (#83).
+                    // client-intent entry points.
                     "io.papermc.paper.event.player.PlayerPickItemEvent",
                     "io.papermc.paper.event.player.PlayerSwapWithEquipmentSlotEvent",
                     "com.destroystokyo.paper.event.player.PlayerRecipeBookClickEvent",
@@ -564,30 +563,15 @@ class LoginProtectionEventCoverageTest {
     class ProtectionListenersAreRegistered {
 
         @Test
-        @DisplayName("Should carry @EventListener with manualRegister = false on both stable protection "
-                + "listeners, resolved exactly the way the framework resolves it")
+        @DisplayName("All protection listeners use automatic framework registration")
         void stableProtectionListenersAreAutoRegistered() {
-            // Optional manual registration and lifecycle are exercised by
-            // PaperProtectionCompatibilityTest, including the missing-event branch.
-            for (Class<?> listener : Arrays.<Class<?>>asList(
-                    LoginProtectionListener.class, LoginProtectionPaperListener.class)) {
+            for (Class<?> listener : PROTECTION_LISTENERS) {
                 com.ultikits.ultitools.annotations.EventListener annotation =
                         MergedAnnotationResolver.find(
                                 listener, com.ultikits.ultitools.annotations.EventListener.class);
 
-                assertThat(annotation)
-                        .as("%s carries no @EventListener, so ListenerManager#registerAll skips it "
-                                + "(`if (annotation == null || annotation.manualRegister()) continue;`) "
-                                + "and every @EventHandler in it is dead code. These stable listeners "
-                                + "are not registered by hand, so nothing else would pick them up. Deleting "
-                                + "that one annotation is the largest bypass reachable while the rest "
-                                + "of this class is green -- a review measured all 544 tests "
-                                + "passing with it removed.", listener.getName())
-                        .isNotNull();
-                assertThat(annotation.manualRegister())
-                        .as("%s asks for manual registration, but only the versioned compatibility listeners "
-                                + "are registered by hand, so these stable handlers would never be wired up",
-                                listener.getName())
+                assertThat(annotation).as("%s needs @EventListener", listener.getName()).isNotNull();
+                assertThat(annotation.manualRegister()).as("%s must register automatically", listener.getName())
                         .isFalse();
             }
         }
