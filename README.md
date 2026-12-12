@@ -28,7 +28,7 @@ UltiLogin 是 UltiTools 插件系统的登录验证模块，为 Minecraft 服务
 
 ### GUI 模式 (可选)
 
-- ✅ **数字键盘界面** - 1-9 数字按钮输入密码
+- ✅ **数字键盘界面** - 0-9 数字按钮输入密码
 - ✅ **自动密码验证** - 输入完成自动提交
 - ✅ **两步注册确认** - 设置密码后需再次确认
 
@@ -237,7 +237,7 @@ max-register-per-ip: 0      # 同一IP最大注册数（0为不限制，默认�
 # ==================== GUI 模式设置 ====================
 gui-mode:
   enabled: false            # 启用GUI登录模式
-  password-length: 4        # GUI模式密码位数（1-9数字）
+  password-length: 4        # GUI模式密码位数（数字0-9）
   title-login: "&6请输入密码"
   title-register: "&6请设置密码"
   title-confirm: "&6请再次输入密码"
@@ -330,7 +330,7 @@ registration limit!" and is not logged in.
 ### GUI 模式（可选）
 
 - 玩家加入后自动弹出 GUI 界面
-- 通过点击数字按钮 (1-9) 输入密码
+- 通过点击数字按钮 (0-9) 输入密码
 - 密码为固定位数的纯数字（默认 4 位）
 - 输入完成后自动提交
 - 关闭 GUI 后会自动重新打开

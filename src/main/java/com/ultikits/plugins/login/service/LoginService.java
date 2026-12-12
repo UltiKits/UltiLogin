@@ -530,9 +530,8 @@ public class LoginService {
      */
     public boolean isPasswordValid(String password) {
         if (config.isGuiModeEnabled()) {
-            // GUI mode: must be exact length and digits only
-            return password.length() == config.getGuiPasswordLength() 
-                && password.matches("\\d+");
+            return password.length() == config.getGuiPasswordLength()
+                    && CredentialGuiPage.containsOnlyDigits(password);
         } else {
             // Command mode: check length
             return password.length() >= config.getMinPasswordLength() 

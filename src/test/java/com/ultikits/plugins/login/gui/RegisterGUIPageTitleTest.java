@@ -40,6 +40,16 @@ class RegisterGUIPageTitleTest {
     @Autowired private LoginService service;
 
     @Test
+    void registersWithZero(ServerMock server) {
+        PlayerMock player = openPage(server, "ZeroDigit");
+        int[] digits = {38, 10, 38, 11};
+        type(server, player, digits);
+        assertThat(player.getOpenInventory().title()).isEqualTo(CONFIRM_TITLE);
+        type(server, player, digits);
+        assertRegisteredWithPassword(player, "0102");
+    }
+
+    @Test
     void opensWithTheRegistrationTitle(ServerMock server) {
         PlayerMock player = openPage(server, "RegisterTitle");
         assertThat(player.getOpenInventory().title()).isEqualTo(REGISTER_TITLE);
