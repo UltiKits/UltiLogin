@@ -2925,10 +2925,21 @@ class LoginServiceTest {
 
         @Test
         void cancelledSpawnDoesNotUndoLaterMovement() {
+            Location rescue = new Location(home, 45, 68, 12);
             when(player.teleport(spawn)).thenReturn(false);
             service.onPlayerJoin(player);
+            verify(player).teleport(spawn);
+
+            // Simulate a console teleport after the cancelled spawn move.
+            assertThat(player.teleport(rescue)).isTrue();
+            when(player.getLocation()).thenReturn(rescue);
+            assertThat(player.getLocation()).isEqualTo(rescue);
+            clearInvocations(player);
+
             service.completeLogin(player);
-            verify(player, never()).teleport(original);
+
+            verify(player, never()).teleport(any(Location.class));
+            assertThat(player.getLocation()).isEqualTo(rescue);
         }
     }
 
