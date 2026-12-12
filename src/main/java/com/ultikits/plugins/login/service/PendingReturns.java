@@ -18,6 +18,9 @@ import java.util.UUID;
 /** Server-thread only. Each file contains a world UUID, three doubles and two angles. */
 final class PendingReturns {
     private static final int SIZE = 2 * Long.BYTES + 3 * Double.BYTES + 2 * Float.BYTES;
+    // A directory can deny deletion while its existing files remain writable.
+    private static final byte[] CONSUMED = {1};
+    private final Set<String> cleanupOnly = new HashSet<>();
     private final UltiToolsPlugin plugin;
     private final Path directory;
     private final Set<String> pending = new HashSet<>();
@@ -46,11 +49,15 @@ final class PendingReturns {
         Path file = directory.resolve(id);
         boolean created = false;
         try {
-            if (Files.notExists(file)) {
+            boolean missing = Files.notExists(file);
+            if (cleanupOnly.contains(id) || (!missing && read(file) == null)) {
+                Files.deleteIfExists(file);
+                cleanupOnly.remove(id);
+                missing = true;
+            }
+            if (missing) {
                 save(file, player.getLocation());
                 created = true;
-            } else {
-                read(file);
             }
             pending.add(id);
         } catch (IOException e) {
@@ -82,6 +89,9 @@ final class PendingReturns {
 
     private ByteBuffer read(Path file) throws IOException {
         byte[] bytes = Files.readAllBytes(file);
+        if (java.util.Arrays.equals(bytes, CONSUMED)) {
+            return null;
+        }
         if (bytes.length != SIZE) {
             throw new IOException("Invalid return record");
         }
@@ -96,6 +106,10 @@ final class PendingReturns {
         Path file = directory.resolve(id);
         try {
             ByteBuffer data = read(file);
+            if (data == null) {
+                remove(file, id);
+                return;
+            }
             World world = Bukkit.getWorld(new UUID(data.getLong(), data.getLong()));
             if (world == null) {
                 plugin.getLogger().warn("Return world not loaded for " + id + ". Keeping pending return.");
@@ -112,11 +126,17 @@ final class PendingReturns {
     }
 
     private void remove(Path file, String id) {
+        pending.remove(id);
         try {
-            Files.delete(file);
-            pending.remove(id);
+            Files.deleteIfExists(file);
         } catch (IOException e) {
             plugin.getLogger().warn("Cannot delete return for " + id + ": " + e.getClass().getSimpleName());
+            try {
+                Files.write(file, CONSUMED, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.SYNC);
+            } catch (IOException failure) {
+                cleanupOnly.add(id);
+                plugin.getLogger().warn("Cannot mark return consumed for " + id + ". Remove stale file before restart.");
+            }
         }
     }
 }

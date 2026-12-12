@@ -2854,6 +2854,48 @@ class LoginServiceTest {
             verify(player, times(2)).teleport(original);
         }
 
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void failedDeletionNeverReplaysConsumedReturn(boolean cancelledSpawn) throws Exception {
+            Path directory = Files.createDirectory(folder.resolve("pending-returns"));
+            Assumptions.assumeTrue(Files.getFileStore(directory).supportsFileAttributeView("posix"));
+            var permissions = Files.getPosixFilePermissions(directory);
+            when(player.teleport(spawn)).thenAnswer(call -> {
+                Files.setPosixFilePermissions(directory, java.nio.file.attribute.PosixFilePermissions.fromString("r-x------"));
+                return !cancelledSpawn;
+            });
+            try {
+                service.onPlayerJoin(player);
+                Assumptions.assumeFalse(Files.isWritable(directory));
+                service.completeLogin(player);
+                verify(UltiLoginTestHelper.getMockLogger()).warn(contains("delete"));
+                service.onPlayerQuit(player);
+                Location later = new Location(home, 2, 75, 3);
+                when(player.getLocation()).thenReturn(later);
+                when(config.isSpawnLocationEnabled()).thenReturn(false);
+                service.onPlayerJoin(player);
+                service.completeLogin(player);
+                verify(player, times(cancelledSpawn ? 0 : 1)).teleport(original);
+                service.onPlayerQuit(player);
+                when(config.isSpawnLocationEnabled()).thenReturn(true);
+                service.onPlayerJoin(player);
+                service.completeLogin(player);
+                verify(player, times(cancelledSpawn ? 0 : 1)).teleport(original);
+                verify(player).teleport(spawn);
+            } finally {
+                Files.setPosixFilePermissions(directory, permissions);
+            }
+            service.onPlayerQuit(player);
+            PendingReturns restarted = new PendingReturns(UltiLoginTestHelper.getMockPlugin());
+            restarted.restore(player);
+            verify(player, times(cancelledSpawn ? 0 : 1)).teleport(original);
+            doReturn(true).when(player).teleport(spawn);
+            service.onPlayerJoin(player);
+            service.completeLogin(player);
+            Location current = player.getLocation();
+            verify(player).teleport(current);
+        }
+
         @Test
         void storageFailurePreventsSpawnTeleport() throws Exception {
             Files.createFile(folder.resolve("pending-returns"));
