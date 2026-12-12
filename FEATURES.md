@@ -251,7 +251,9 @@ a new connection becomes protected one tick after join. Paper 1.19.2-307 and 1.2
 saved vehicle before `PlayerJoinEvent`, while 1.21.11-132 restores after it; both orders leave the
 restore uncancelled and dismount an unauthenticated rider after the join window. UUID membership or
 `isOnline()` alone cannot identify this window: both older builds insert the player in the online
-UUID table before restoring the vehicle. Four independent plain listeners outside `com.ultikits.plugins.login`
+UUID table before restoring the vehicle. Delayed join keypads and queued GUI or text prompts run
+only if the original connection is still current and unauthenticated.
+Four independent plain listeners outside `com.ultikits.plugins.login`
 (`MountProtectionListener`, `PickItemProtectionListener`, `OpenSignProtectionListener`,
 `EquipmentSwapProtectionListener`) contribute one annotated handler each. The reflected legacy
 mount executor is the modern hook's alternative, not an additional simultaneous handler. A

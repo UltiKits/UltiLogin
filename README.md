@@ -149,6 +149,10 @@ UltiCloud 连不上时用的备用密码：玩家登录后用 `/setpassword` 设
 
 ### Known limitations / 已知限制
 
+- **Mount protection fails open for an untracked player.** To let Paper restore saved vehicles,
+  the listener allows mounts until it marks that connection ready. A fake player without `NPC`
+  metadata that never fires a join event, or a player missed when the module loads during the
+  join tick, can remain untracked. Vehicle and player movement restrictions still apply.
 - **An unauthenticated player above the void keeps falling.** Void damage, like other damage, is suppressed
   while they are not logged in. They keep falling until they log in and normal damage resumes, or the login
   timeout disconnects them.

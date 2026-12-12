@@ -1526,6 +1526,18 @@ class LoginProtectionListenerTest {
         }
 
         @Test
+        void skipsReplacedConnection() {
+            Runnable task = captureTextPromptTask();
+            Player replacement = UltiLoginTestHelper.createMockPlayer("TestPlayer", playerUuid);
+            when(mockServer.getPlayer(playerUuid)).thenReturn(replacement);
+            assertThat(player.isOnline()).isTrue();
+
+            task.run();
+
+            verify(player, never()).sendMessage(any(Component.class));
+        }
+
+        @Test
         @DisplayName("Should not send the prompt if the player went offline before the queued task ran")
         void skipsWhenOffline() {
             Runnable task = captureTextPromptTask();
@@ -1655,6 +1667,12 @@ class LoginProtectionListenerTest {
             captor.getValue().run();
 
             verify(player, never()).leaveVehicle();
+
+            // Logging out on the same connection must now block a new mount.
+            when(loginService.isLoggedIn(playerUuid)).thenReturn(false);
+            var mount = new org.bukkit.event.entity.EntityMountEvent(player, cart);
+            listener.protectMount(player, mount);
+            assertThat(mount.isCancelled()).isTrue();
         }
     }
 
@@ -1677,6 +1695,22 @@ class LoginProtectionListenerTest {
             ArgumentCaptor<Runnable> captor = ArgumentCaptor.forClass(Runnable.class);
             verify(entityTasks).runLater(eq(Ticks.of(20)), captor.capture());
             return captor.getValue();
+        }
+
+        @Test
+        void skipsReplacedConnection() {
+            Runnable task = captureDelayedTask();
+            Player replacement = UltiLoginTestHelper.createMockPlayer("TestPlayer", playerUuid);
+            when(mockServer.getPlayer(playerUuid)).thenReturn(replacement);
+            assertThat(player.isOnline()).isTrue();
+
+            try (MockedStatic<LoginGUIPage> loginGui = mockStatic(LoginGUIPage.class);
+                 MockedStatic<RegisterGUIPage> registerGui = mockStatic(RegisterGUIPage.class)) {
+                task.run();
+
+                loginGui.verifyNoInteractions();
+                registerGui.verifyNoInteractions();
+            }
         }
 
         @Test
@@ -1805,6 +1839,22 @@ class LoginProtectionListenerTest {
             ArgumentCaptor<Runnable> captor = ArgumentCaptor.forClass(Runnable.class);
             verify(entityTasks).run(captor.capture());
             return captor.getValue();
+        }
+
+        @Test
+        void skipsReplacedConnection() {
+            Runnable task = captureReopenTask();
+            Player replacement = UltiLoginTestHelper.createMockPlayer("TestPlayer", playerUuid);
+            when(mockServer.getPlayer(playerUuid)).thenReturn(replacement);
+            assertThat(player.isOnline()).isTrue();
+
+            try (MockedStatic<LoginGUIPage> loginGui = mockStatic(LoginGUIPage.class);
+                 MockedStatic<RegisterGUIPage> registerGui = mockStatic(RegisterGUIPage.class)) {
+                task.run();
+
+                loginGui.verifyNoInteractions();
+                registerGui.verifyNoInteractions();
+            }
         }
 
         @Test
