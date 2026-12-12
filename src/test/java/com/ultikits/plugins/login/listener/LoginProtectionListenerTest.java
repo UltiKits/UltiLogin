@@ -1535,6 +1535,7 @@ class LoginProtectionListenerTest {
             task.run();
 
             verify(player, never()).sendMessage(any(Component.class));
+            verify(replacement, never()).sendMessage(any(Component.class));
         }
 
         @Test
