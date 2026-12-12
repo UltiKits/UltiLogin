@@ -2006,10 +2006,7 @@ public class LoginService {
     private PlayerLinkPort.CompletionResult answerLateCompletion(PlayerLinkPort.LinkCompletion completion,
                                                                   AccountData account, Player player) {
         PlayerLinkPort.CompletionResult result;
-        if (account != null) {
-            result = completion.provisionGameAccount() ? PlayerLinkPort.CompletionResult.ACCOUNT_EXISTS
-                    : PlayerLinkPort.CompletionResult.NOT_REQUESTED;
-        } else if (!completion.provisionGameAccount()) {
+        if (!completion.provisionGameAccount()) {
             result = PlayerLinkPort.CompletionResult.NOT_REQUESTED;
         } else {
             PanelLinkOrigin origin = panelLinkOrigins.get(completion.linkId());
@@ -2022,7 +2019,9 @@ public class LoginService {
                 return refuse(completion, PlayerLinkPort.CompletionResult.REGISTRATION_REJECTED, null, null);
             }
             String ip = origin == null ? "" : origin.ip;
-            if (!ip.isEmpty() && registrationLimitReached(ip)) {
+            if (account != null) {
+                result = PlayerLinkPort.CompletionResult.ACCOUNT_EXISTS;
+            } else if (!ip.isEmpty() && registrationLimitReached(ip)) {
                 result = PlayerLinkPort.CompletionResult.REGISTRATION_REJECTED;
             } else {
                 result = insertWebAccount(completion.playerUuid(), completion.playerName(), ip)

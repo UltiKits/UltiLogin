@@ -463,6 +463,24 @@ class PlayerLinkEventsTest {
     }
 
     @Test
+    void rejectsRegistrationForAnotherExistingPlayer() throws Exception {
+        setAccount(null, null);
+        String link = openLink();
+        UUID otherId = UUID.randomUUID();
+        Player other = UltiLoginTestHelper.createMockPlayer("Other", otherId);
+        doReturn(other).when(server).getPlayer(otherId);
+        AccountData account = UltiLoginTestHelper.createSampleAccount(otherId, "Other", "hash", "salt");
+        when(mockQuery.list()).thenReturn(Collections.singletonList(account));
+
+        var result = deliver(new LinkCompletion("OTHER", link, LinkProof.WEB_REGISTRATION,
+                otherId, "Other", true, "webuser"));
+
+        assertThat(result).isEqualTo(CompletionResult.REGISTRATION_REJECTED);
+        verify(other, never()).sendMessage(any(Component.class));
+        assertThat(service.hasPendingPanelRequest(playerUuid)).isTrue();
+    }
+
+    @Test
     void logsDiscardedPublication() throws Exception {
         CompletableFuture<LoginService.PanelLinkResult> request =
                 CompletableFuture.supplyAsync(() -> service.requestPanelLink(player));
