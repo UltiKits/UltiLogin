@@ -61,6 +61,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
@@ -665,6 +666,11 @@ class PlayerLinkEventsTest {
             AccountData existing = setAccount("hash", "salt");
             existing.setRegisterIp("10.0.0.9");
             int loginsBefore = existing.getLoginCount();
+            List<Integer> writtenCounts = new ArrayList<>();
+            when(dataOperator.updateCounted(same(existing))).thenAnswer(call -> {
+                writtenCounts.add(existing.getLoginCount());
+                return 1;
+            });
             service.onPlayerJoin(player);
             String link = openLink();
 
@@ -675,6 +681,7 @@ class PlayerLinkEventsTest {
             assertMessage("panel_signed_in", 1);
             assertMessage("panel_backup_password_hint", 0);
             assertThat(existing.getLoginCount()).isEqualTo(loginsBefore + 1);
+            assertThat(writtenCounts).containsExactly(loginsBefore + 1);
             assertThat(existing.getPlayerUuid()).isEqualTo(playerUuid.toString());
             assertThat(existing.getPlayerName()).isEqualTo("TestPlayer");
             assertThat(existing.getRegisterIp()).isEqualTo("10.0.0.9");
