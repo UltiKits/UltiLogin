@@ -5,9 +5,7 @@ import com.ultikits.plugins.login.service.LoginService;
 import com.ultikits.ultitools.UltiTools;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.PostConstruct;
-import com.ultikits.ultitools.interfaces.impl.logger.PluginLogger;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
-import com.ultikits.ultitools.text.Messages;
 import org.bukkit.Bukkit;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
@@ -21,27 +19,19 @@ import static org.mockito.Mockito.*;
 class RuntimeCompatibilityEnableTest {
     @Autowired private UltiLogin loadedModule;
     @Autowired private LoginService loginService;
-    @Autowired private Messages messages;
-
-    private UltiLogin module() throws ReflectiveOperationException {
-        UltiLogin module = mock(UltiLogin.class);
-        when(module.getLogger()).thenReturn(mock(PluginLogger.class));
-        var field = UltiLogin.class.getDeclaredField("messages");
-        field.setAccessible(true);
-        field.set(module, messages);
-        when(module.registerSelf()).thenCallRealMethod();
-        return module;
-    }
 
     @Test
-    void enableDoesNotReadLegacyServerVersion() throws Exception {
-        UltiLogin module = module();
+    void enableDoesNotReadLegacyServerVersion() {
+        UltiLogin module = spy(loadedModule);
+        doNothing().when(module).activatePlayerLinks();
+        doReturn(null).when(module).sensitiveCommandRegistry();
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class);
              MockedStatic<PasswordLogFilterInstaller> filters = mockStatic(PasswordLogFilterInstaller.class)) {
             bukkit.when(Bukkit::getLogger).thenReturn(Logger.getGlobal());
+            bukkit.when(Bukkit::getBukkitVersion)
+                    .thenThrow(new AssertionError("Module enable read the legacy server version"));
             assertThat(module.registerSelf()).isTrue();
             verify(module).activatePlayerLinks();
-            bukkit.verify(Bukkit::getBukkitVersion, never());
         }
     }
 
