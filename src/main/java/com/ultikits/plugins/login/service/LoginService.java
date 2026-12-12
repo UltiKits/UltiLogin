@@ -126,7 +126,7 @@ public class LoginService {
     // Locked UUIDs (UUID -> unlock time)
     private final Map<UUID, Long> lockedUuids = new ConcurrentHashMap<>();
 
-    // Invalidation generation per player -- incremented by invalidateSession(UUID), used to
+    // Invalidation generation per player -- incremented on quit or credential invalidation, used to
     // fence panel-link requests captured before an invalidation that landed before the request
     // was actually published. See PR #18 and requestPanelLink(Player, long)'s javadoc.
     private final Map<UUID, AtomicLong> invalidationGenerations = new ConcurrentHashMap<>();
@@ -785,8 +785,7 @@ public class LoginService {
 
     /**
      * Get the current invalidation generation for a player -- a counter {@link
-     * #invalidateSession(UUID)} increments every time it runs for that player, defaulting to
-     * {@code 0} for a player who has never been invalidated.
+     * #invalidateSession(UUID)} and quit advance to invalidate previously captured requests.
      * <p>
      * Callers that schedule work asynchronously after a player-facing action (e.g. {@code
      * /panel}'s worker, which waits for the framework's create before {@link #requestPanelLink(Player,
@@ -798,8 +797,8 @@ public class LoginService {
      * @return the current invalidation generation, {@code 0} if never invalidated
      */
     public long getInvalidationGeneration(UUID playerUuid) {
-        AtomicLong generation = invalidationGenerations.get(playerUuid);
-        return generation == null ? 0L : generation.get();
+        // Register the capture before scheduling so quit can also invalidate a first request.
+        return invalidationGenerations.computeIfAbsent(playerUuid, k -> new AtomicLong()).get();
     }
 
     /**
@@ -1135,7 +1134,13 @@ public class LoginService {
         joinTimes.remove(uuid);
         // A link belongs to the connection that asked for it: a completion still in flight when the
         // player left must not log in whoever joins next under the same name (gate-1 review F1).
-        dropPendingPanelRequests(uuid);
+        AtomicLong generationCell = invalidationGenerations.get(uuid);
+        if (generationCell != null) {
+            synchronized (generationCell) {
+                generationCell.incrementAndGet();
+                dropPendingPanelRequests(uuid);
+            }
+        }
         clearPanelPause(uuid);
     }
     

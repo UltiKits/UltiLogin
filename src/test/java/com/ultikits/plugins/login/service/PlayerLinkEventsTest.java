@@ -447,6 +447,22 @@ class PlayerLinkEventsTest {
     }
 
     @Test
+    void quitBeforeWorkerRejectsCapturedGeneration() throws Exception {
+        long generation = service.getInvalidationGeneration(playerUuid);
+        service.onPlayerQuit(player);
+
+        var request = CompletableFuture.supplyAsync(() -> service.requestPanelLink(player, generation));
+        request.whenComplete((result, error) -> mainThread.add(() -> { }));
+        Runnable task = mainThread.poll(10, TimeUnit.SECONDS);
+        assertThat(task).isNotNull();
+        task.run();
+
+        assertThat(request.get(10, TimeUnit.SECONDS).isSuccess()).isFalse();
+        assertThat(service.hasPendingPanelRequest(playerUuid)).isFalse();
+        assertThat(port.next).isEqualTo(1);
+    }
+
+    @Test
     void logsDiscardedPublication() throws Exception {
         CompletableFuture<LoginService.PanelLinkResult> request =
                 CompletableFuture.supplyAsync(() -> service.requestPanelLink(player));

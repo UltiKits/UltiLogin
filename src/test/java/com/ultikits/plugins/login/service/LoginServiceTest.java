@@ -2472,6 +2472,7 @@ class LoginServiceTest {
                     (Map<UUID, String>) getFieldValue(service, "latestPanelRequest");
             loggedInPlayers.put(playerUuid, Boolean.TRUE);
             joinTimes.put(playerUuid, System.currentTimeMillis());
+            service.getInvalidationGeneration(playerUuid); // Capture before inserting, as /panel does.
             pendingPanelRequests.put("in-flight", playerUuid);
             latestPanelRequest.put(playerUuid, "in-flight");
 
@@ -3229,6 +3230,7 @@ class LoginServiceTest {
                     (Map<String, UUID>) getFieldValue(service, "pendingPanelRequests");
 
             UUID otherPlayer = UUID.randomUUID();
+            service.getInvalidationGeneration(playerUuid); // Capture before inserting, as /panel does.
             pendingPanelRequests.put("quit-link", playerUuid);
             pendingPanelRequests.put("other-link", otherPlayer);
 
