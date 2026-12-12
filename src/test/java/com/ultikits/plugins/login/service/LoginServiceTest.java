@@ -2833,6 +2833,25 @@ class LoginServiceTest {
         }
 
         @Test
+        void failedStartupListingRecoversWithoutAnotherRestart() throws Exception {
+            service.onPlayerJoin(player);
+            service.shutdown();
+            Path directory = folder.resolve("pending-returns");
+            Path saved = Files.move(directory, folder.resolve("saved"));
+            Files.createFile(directory); // File.list() returns null until the directory is restored.
+            LoginService restarted = new LoginService(UltiLoginTestHelper.getMockPlugin(), config);
+            verify(UltiLoginTestHelper.getMockLogger()).warn(contains("Cannot list"));
+            Files.delete(directory);
+            Files.move(saved, directory);
+
+            when(config.isSpawnLocationEnabled()).thenReturn(false);
+            when(player.getLocation()).thenReturn(spawn);
+            restarted.completeLogin(player);
+            restarted.completeLogin(player);
+            verify(player).teleport(original);
+        }
+
+        @Test
         void unloadedWorldDefersReturn() {
             service.onPlayerJoin(player);
             doReturn(null).when(Bukkit.getServer()).getWorld(worldId);

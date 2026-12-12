@@ -25,19 +25,27 @@ final class PendingReturns {
     private final Path directory;
     private final Set<String> pending = new HashSet<>();
 
+    private boolean retryListing;
+
     PendingReturns(UltiToolsPlugin plugin) {
         this.plugin = plugin;
         String root = plugin.getResourceFolderPath();
         directory = root == null ? null : Path.of(root, "pending-returns");
         // Avoid a filesystem lookup on every login, especially when spawn is disabled.
-        if (directory != null && !Files.notExists(directory)) {
-            String[] names = directory.toFile().list();
-            if (names == null) {
-                plugin.getLogger().warn("Cannot list pending returns. Check directory permissions.");
-            } else {
-                pending.addAll(java.util.Arrays.asList(names));
-            }
+        if (directory != null && !Files.notExists(directory) && !loadIndex()) {
+            retryListing = true;
+            plugin.getLogger().warn("Cannot list pending returns. Check directory permissions.");
         }
+    }
+
+    private boolean loadIndex() {
+        String[] names = directory.toFile().list();
+        if (names == null) {
+            return false;
+        }
+        pending.addAll(java.util.Arrays.asList(names));
+        pending.removeAll(cleanupOnly);
+        return true;
     }
 
     void sendToSpawn(Player player, Location spawn) {
@@ -100,6 +108,9 @@ final class PendingReturns {
 
     void restore(Player player) {
         String id = player.getUniqueId().toString();
+        if (retryListing && loadIndex()) {
+            retryListing = false;
+        }
         if (!pending.contains(id)) {
             return;
         }
