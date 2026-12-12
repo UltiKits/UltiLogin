@@ -71,8 +71,7 @@ public class LoginService {
     // Track player join times for timeout
     private final Map<UUID, Long> joinTimes = new ConcurrentHashMap<>();
 
-    // Track player original locations
-    private final Map<UUID, Location> originalLocations = new ConcurrentHashMap<>();
+    private final PendingReturns pendingReturns;
 
     // Sessions (IP:UUID -> last login time)
     private final Map<String, Long> sessions = new ConcurrentHashMap<>();
@@ -256,6 +255,7 @@ public class LoginService {
     public LoginService(UltiToolsPlugin plugin, LoginConfig config) {
         this.plugin = plugin;
         this.config = config;
+        this.pendingReturns = new PendingReturns(plugin);
         this.dataOperator = plugin.getDataOperator(AccountData.class);
         this.bukkitPlugin = Bukkit.getPluginManager().getPlugin("UltiTools");
         this.playerLinkPort = new FrameworkPlayerLinkPort(plugin);
@@ -333,7 +333,6 @@ public class LoginService {
         pendingCredentialGuiReopenTasks.clear();
         loggedInPlayers.clear();
         joinTimes.clear();
-        originalLocations.clear();
         failedAttempts.clear();
         failedAttemptsByUuid.clear();
         failingAccountsByIp.clear();
@@ -902,10 +901,7 @@ public class LoginService {
      * since potion effects and teleports are main-thread-only Bukkit APIs and a caller revoking a
      * session (e.g. an admin command) is not guaranteed to already be there.
      * <p>
-     * If a spawn teleport applies, the player's current location is recorded into {@code
-     * originalLocations} (only if not already present -- {@link #completeLogin(Player)} removes
-     * that entry on every successful login, so a revoked-and-reconnected player would otherwise
-     * have no recorded location to restore on their next successful login).
+     * Persist the first return position before moving the player, including on revocation.
      *
      * @param player the online player to apply the protections to
      */
@@ -927,9 +923,8 @@ public class LoginService {
             if (config.isSpawnLocationEnabled()) {
                 World world = Bukkit.getWorld(config.getSpawnWorld());
                 if (world != null) {
-                    originalLocations.putIfAbsent(player.getUniqueId(), player.getLocation().clone());
                     Location spawn = new Location(world, config.getSpawnX(), config.getSpawnY(), config.getSpawnZ());
-                    player.teleport(spawn);
+                    pendingReturns.sendToSpawn(player, spawn);
                 }
             }
         });
@@ -1138,7 +1133,6 @@ public class LoginService {
         UUID uuid = player.getUniqueId();
         loggedInPlayers.remove(uuid);
         joinTimes.remove(uuid);
-        originalLocations.remove(uuid);
         // A link belongs to the connection that asked for it: a completion still in flight when the
         // player left must not log in whoever joins next under the same name (gate-1 review F1).
         dropPendingPanelRequests(uuid);
@@ -1173,17 +1167,8 @@ public class LoginService {
         // Remove blind effect
         player.removePotionEffect(PotionEffectType.BLINDNESS);
 
-        // Restore original location if we teleported to spawn. The check is on the entry's
-        // presence, not the *current* value of spawn-location.enabled: the entry is the record
-        // that a teleport actually happened (recorded by applyNoSessionProtections
-        // at teleport time). Gating this on the current config instead stranded a player at spawn
-        // and discarded their saved location if the setting was flipped to false between the
-        // teleport and this call (PR #18).
-        Location original = originalLocations.get(uuid);
-        if (original != null) {
-            player.teleport(original);
-        }
-        originalLocations.remove(uuid);
+        // A pending return survives changes to the spawn setting.
+        pendingReturns.restore(player);
     }
 
     /**

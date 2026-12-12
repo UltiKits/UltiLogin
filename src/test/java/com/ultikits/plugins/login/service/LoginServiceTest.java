@@ -73,6 +73,9 @@ class LoginServiceTest {
     private Player player;
     private UUID playerUuid;
 
+    @org.junit.jupiter.api.io.TempDir
+    Path folder;
+
     @BeforeEach
     void setUp(ServerMock liveServer) throws Exception {
         this.liveServer = liveServer;
@@ -112,6 +115,7 @@ class LoginServiceTest {
         when(mockQuery.count()).thenReturn(0L);
         when(mockQuery.delete()).thenReturn(0);
 
+        when(UltiLoginTestHelper.getMockPlugin().getResourceFolderPath()).thenReturn(folder.toString());
         service = new LoginService(UltiLoginTestHelper.getMockPlugin(), config);
         Scheduler scheduler = mock(Scheduler.class);
         entityTasks = mock(TaskContext.class);
@@ -126,6 +130,14 @@ class LoginServiceTest {
         playerUuid = UUID.randomUUID();
         player = UltiLoginTestHelper.createMockPlayer("TestPlayer", playerUuid);
         when(player.locale()).thenReturn(Locale.SIMPLIFIED_CHINESE);
+    }
+
+    private Location homeLocation() {
+        World world = mock(World.class);
+        UUID id = UUID.randomUUID();
+        when(world.getUID()).thenReturn(id);
+        doReturn(world).when(Bukkit.getServer()).getWorld(id);
+        return new Location(world, 1, 65, 2);
     }
 
     @AfterEach
@@ -953,8 +965,8 @@ class LoginServiceTest {
             when(config.getSpawnY()).thenReturn(64.0);
             when(config.getSpawnZ()).thenReturn(200.0);
 
-            Location currentLoc = mock(Location.class);
-            when(currentLoc.clone()).thenReturn(currentLoc);
+            Location currentLoc = homeLocation();
+            when(player.teleport(any(Location.class))).thenReturn(true);
             when(player.getLocation()).thenReturn(currentLoc);
 
             String salt = "testSalt";
@@ -1044,7 +1056,7 @@ class LoginServiceTest {
             // original location for the ordinary join-time protections;
             // this pins that the same clearing happens for a revoked-then-re-authenticated
             // player, using the location applyNoSessionProtections() recorded at revocation
-            // time (originalLocations had already been cleared by this player's first
+            // time (the previous return had already been cleared by this player's first
             // completeLogin(), so without a fresh record there would be nothing to restore to).
             when(config.isBlindEffect()).thenReturn(true);
             when(config.isSpawnLocationEnabled()).thenReturn(true);
@@ -1053,8 +1065,8 @@ class LoginServiceTest {
             when(config.getSpawnY()).thenReturn(64.0);
             when(config.getSpawnZ()).thenReturn(200.0);
 
-            Location currentLoc = mock(Location.class);
-            when(currentLoc.clone()).thenReturn(currentLoc);
+            Location currentLoc = homeLocation();
+            when(player.teleport(any(Location.class))).thenReturn(true);
             when(player.getLocation()).thenReturn(currentLoc);
 
             String salt = "testSalt";
@@ -2444,25 +2456,22 @@ class LoginServiceTest {
          * UltiKits/UltiLogin#28: on a real server the quit row cannot tell genuine cleanup from a
          * silent {@code isOnline()} no-op, because both are silent. This proves the cleanup
          * directly: the player is still reported online (so no online check can explain the
-         * outcome), every one of the five tracking maps holds an entry for them, and after the quit
+         * outcome), every one of the four tracking maps holds an entry for them, and after the quit
          * none does: the pending panel link is dropped with the rest.
          */
         @Test
-        @DisplayName("Quit clears all five tracking entries, the pending panel link included, while the player still reads as online (UltiKits/UltiLogin#28)")
+        @DisplayName("Quit clears all four tracking entries, the pending panel link included, while the player still reads as online (UltiKits/UltiLogin#28)")
         @SuppressWarnings("unchecked")
         void clearsEveryTrackingEntryWhileStillReportedOnline() throws Exception {
             when(player.isOnline()).thenReturn(true);
             Map<UUID, Boolean> loggedInPlayers = (Map<UUID, Boolean>) getFieldValue(service, "loggedInPlayers");
             Map<UUID, Long> joinTimes = (Map<UUID, Long>) getFieldValue(service, "joinTimes");
-            Map<UUID, org.bukkit.Location> originalLocations =
-                    (Map<UUID, org.bukkit.Location>) getFieldValue(service, "originalLocations");
             Map<String, UUID> pendingPanelRequests =
                     (Map<String, UUID>) getFieldValue(service, "pendingPanelRequests");
             Map<UUID, String> latestPanelRequest =
                     (Map<UUID, String>) getFieldValue(service, "latestPanelRequest");
             loggedInPlayers.put(playerUuid, Boolean.TRUE);
             joinTimes.put(playerUuid, System.currentTimeMillis());
-            originalLocations.put(playerUuid, mock(org.bukkit.Location.class));
             pendingPanelRequests.put("in-flight", playerUuid);
             latestPanelRequest.put(playerUuid, "in-flight");
 
@@ -2470,7 +2479,6 @@ class LoginServiceTest {
 
             assertThat(loggedInPlayers).doesNotContainKey(playerUuid);
             assertThat(joinTimes).doesNotContainKey(playerUuid);
-            assertThat(originalLocations).doesNotContainKey(playerUuid);
             assertThat(pendingPanelRequests).doesNotContainKey("in-flight");
             assertThat(latestPanelRequest).doesNotContainKey(playerUuid);
         }
@@ -2725,24 +2733,6 @@ class LoginServiceTest {
         }
 
         @Test
-        @DisplayName("Should teleport back when spawn location enabled and original exists")
-        void spawnEnabledWithOriginal() throws Exception {
-            when(config.isSpawnLocationEnabled()).thenReturn(true);
-
-            // Manually inject an original location
-            org.bukkit.Location originalLoc = mock(org.bukkit.Location.class);
-            @SuppressWarnings("unchecked")
-            Map<UUID, org.bukkit.Location> originalLocations =
-                    (Map<UUID, org.bukkit.Location>) getFieldValue(service, "originalLocations");
-            originalLocations.put(playerUuid, originalLoc);
-
-            service.completeLogin(player);
-
-            verify(player).teleport(originalLoc);
-            assertThat(service.isLoggedIn(playerUuid)).isTrue();
-        }
-
-        @Test
         @DisplayName("Should not teleport when spawn enabled but no original location")
         void spawnEnabledNoOriginal() {
             when(config.isSpawnLocationEnabled()).thenReturn(true);
@@ -2752,29 +2742,6 @@ class LoginServiceTest {
             verify(player, never()).teleport(any(org.bukkit.Location.class));
         }
 
-        @Test
-        @DisplayName("Should restore a revoked player's saved location even if spawn-location was disabled after the teleport")
-        void restoresSavedLocationRegardlessOfCurrentSpawnSetting() throws Exception {
-            // A player was teleported to spawn while spawn-location.enabled was true (the same
-            // recording onPlayerJoin/ applyNoSessionProtections does), then an admin reload flips the
-            // setting to false before the player runs /login. completeLogin must restore the saved
-            // location regardless of the setting's *current* value -- the entry's presence in
-            // originalLocations is the record that a teleport actually happened, not the current
-            // config.
-            org.bukkit.Location originalLoc = mock(org.bukkit.Location.class);
-            @SuppressWarnings("unchecked")
-            Map<UUID, org.bukkit.Location> originalLocations =
-                    (Map<UUID, org.bukkit.Location>) getFieldValue(service, "originalLocations");
-            originalLocations.put(playerUuid, originalLoc);
-
-            // Setting flipped to false between the original teleport and this completeLogin call.
-            when(config.isSpawnLocationEnabled()).thenReturn(false);
-
-            service.completeLogin(player);
-
-            verify(player).teleport(originalLoc);
-            assertThat(originalLocations).doesNotContainKey(playerUuid);
-        }
     }
 
     // ==================== getConfig ====================
@@ -2814,6 +2781,95 @@ class LoginServiceTest {
     }
 
     // ==================== onPlayerJoin ====================
+
+    @Nested
+    class PendingReturn {
+        World home = mock(World.class);
+        UUID worldId = UUID.randomUUID();
+        Location original = new Location(home, 12.5, 70, -3.25, 85, -15);
+        Location spawn;
+
+        @BeforeEach
+        void configureSpawn() {
+            when(home.getUID()).thenReturn(worldId);
+            World lobby = mock(World.class);
+            when(lobby.getUID()).thenReturn(UUID.randomUUID());
+            doReturn(home).when(Bukkit.getServer()).getWorld(worldId);
+            doReturn(lobby).when(Bukkit.getServer()).getWorld("lobby");
+            when(config.isSessionEnabled()).thenReturn(false);
+            when(config.isSpawnLocationEnabled()).thenReturn(true);
+            when(config.getSpawnWorld()).thenReturn("lobby");
+            spawn = new Location(lobby, config.getSpawnX(), config.getSpawnY(), config.getSpawnZ());
+            when(player.getLocation()).thenReturn(original);
+            when(player.teleport(any(Location.class))).thenReturn(true);
+        }
+
+        @Test
+        void unregisteredPlayerReconnectsTwice() {
+            service.onPlayerJoin(player);
+            verify(player).teleport(spawn);
+            when(player.getLocation()).thenReturn(spawn);
+            for (int i = 0; i < 2; i++) {
+                service.onPlayerQuit(player);
+                service.onPlayerJoin(player);
+            }
+            service.completeLogin(player);
+            service.completeLogin(player);
+            verify(player).teleport(original);
+        }
+
+        @Test
+        void shutdownWhileWaiting() throws Exception {
+            service.onPlayerJoin(player);
+            verify(player).teleport(spawn);
+            service.shutdown();
+            LoginService restarted = new LoginService(UltiLoginTestHelper.getMockPlugin(), config);
+            UltiLoginTestHelper.setFixtureField(LoginService.class, restarted, "messages", messages);
+            when(player.getLocation()).thenReturn(spawn);
+            when(config.isSpawnLocationEnabled()).thenReturn(false);
+            restarted.onPlayerJoin(player);
+            restarted.completeLogin(player);
+            verify(player).teleport(original);
+        }
+
+        @Test
+        void unloadedWorldDefersReturn() {
+            service.onPlayerJoin(player);
+            doReturn(null).when(Bukkit.getServer()).getWorld(worldId);
+            service.completeLogin(player);
+            verify(player, never()).teleport(original);
+            verify(UltiLoginTestHelper.getMockLogger()).warn(contains("not loaded"));
+            doReturn(home).when(Bukkit.getServer()).getWorld(worldId);
+            service.completeLogin(player);
+            verify(player).teleport(original);
+        }
+
+        @Test
+        void failedReturnIsRetriedOnlyUntilSuccess() {
+            service.onPlayerJoin(player);
+            when(player.teleport(original)).thenReturn(false, true);
+            service.completeLogin(player);
+            service.completeLogin(player);
+            service.completeLogin(player);
+            verify(player, times(2)).teleport(original);
+        }
+
+        @Test
+        void storageFailurePreventsSpawnTeleport() throws Exception {
+            Files.createFile(folder.resolve("pending-returns"));
+            service.onPlayerJoin(player);
+            verify(player, never()).teleport(any(Location.class));
+            verify(UltiLoginTestHelper.getMockLogger()).warn(contains("save"));
+        }
+
+        @Test
+        void cancelledSpawnDoesNotUndoLaterMovement() {
+            when(player.teleport(spawn)).thenReturn(false);
+            service.onPlayerJoin(player);
+            service.completeLogin(player);
+            verify(player, never()).teleport(original);
+        }
+    }
 
     @Nested
     @DisplayName("onPlayerJoin")
@@ -2914,9 +2970,9 @@ class LoginServiceTest {
         @Test
         @DisplayName("Should teleport to spawn when spawn location enabled and world exists")
         void teleportToSpawn() {
-            Location mockLoc = mock(Location.class);
-            when(mockLoc.clone()).thenReturn(mockLoc);
-            when(player.getLocation()).thenReturn(mockLoc);
+            Location home = homeLocation();
+            when(player.getLocation()).thenReturn(home);
+            when(player.teleport(any(Location.class))).thenReturn(true);
             when(config.isSessionEnabled()).thenReturn(false);
             when(config.isBlindEffect()).thenReturn(false);
             when(config.isSpawnLocationEnabled()).thenReturn(true);
