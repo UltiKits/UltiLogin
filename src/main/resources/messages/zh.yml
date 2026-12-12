@@ -142,6 +142,7 @@ login.log.prompt_skipped_disabling: "插件正在停用，已跳过向 <player> 
 login.log.account_email_update_failed: "更新账号邮箱失败"
 login.log.account_update_failed: "更新账号失败"
 login.log.password_reset_failed: "重置密码失败"
+login.log.panel_link_discarded: "发布时请求已失效，已丢弃面板链接。"
 login.log.panel_link_failed: "请求面板链接失败：<error>"
 login.log.web_account_create_failed: "网页注册后为 <player> 创建游戏账号失败：<error>"
 login.log.panel_link_handler_unavailable: "UltiCloud 玩家链接无法把登录结果交给 UltiLogin（UltiTools 尚未就绪，或由其他模块接收）：在重新加载 UltiLogin 之前，/panel 不会让任何人登录。"

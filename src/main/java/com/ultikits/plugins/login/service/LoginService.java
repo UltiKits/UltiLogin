@@ -1607,7 +1607,8 @@ public class LoginService {
      * that arrives before create returns. Every operation under this cell must be non-blocking. The callback queues
      * main-thread publication before either event can be queued;
      * only that task re-keys the local id to the gateway's link id, after checking the generation and local entry
-     * again. An invalidation or quit in flight discards the link. The worker waits outside the lock, for at most
+     * again. An invalidation or quit in flight discards the link and logs the discard.
+     * A main-thread caller fails immediately because publication needs that thread. The worker waits for at most
      * the local create cap (45 seconds), for publication rather than just the raw create answer. A timeout and
      * publication choose one terminal result under the same cell, so a late task cannot resurrect the request.
      * {@code PanelCommand} checks once more on the main thread ({@link #isPanelRequestCurrent(UUID, String, long)}).
@@ -1628,6 +1629,9 @@ public class LoginService {
         try {
             if (!isPanelEnabled()) {
                 return new PanelLinkResult(false, null, "Panel integration not enabled");
+            }
+            if (Bukkit.isPrimaryThread()) {
+                return new PanelLinkResult(false, null, "Panel link requests require a worker thread");
             }
             String playerName = player.getName();
             boolean authenticated = isLoggedIn(playerUuid);
@@ -1699,6 +1703,7 @@ public class LoginService {
                 } else if (cell.get() != expectedGeneration || !pendingPanelRequests.containsKey(requestId)) {
                     cleanupPanelRequest(requestId);
                     publication.complete(stalePanelCreation());
+                    plugin.getLogger().info(logText("login.log.panel_link_discarded"));
                 } else {
                     String linkId = creation.linkId();
                     long deadline = linkDeadline(creation.expiresAt());
@@ -2007,7 +2012,11 @@ public class LoginService {
                 panelLinkOrigins.remove(completion.linkId(), origin);
                 origin = null;
             }
-            String ip = origin != null && origin.playerUuid.equals(completion.playerUuid()) ? origin.ip : "";
+            if (origin != null && !origin.playerUuid.equals(completion.playerUuid())) {
+                // A known mismatch cannot use the unknown-address fallback or notify the unrelated player.
+                return refuse(completion, PlayerLinkPort.CompletionResult.REGISTRATION_REJECTED, null, null);
+            }
+            String ip = origin == null ? "" : origin.ip;
             if (!ip.isEmpty() && registrationLimitReached(ip)) {
                 result = PlayerLinkPort.CompletionResult.REGISTRATION_REJECTED;
             } else {
