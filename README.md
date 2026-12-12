@@ -296,8 +296,12 @@ registration limit!" and is not logged in.
 
 | 权限 | 默认 | 描述 |
 |------|------|------|
-| `ultilogin.changepassword` | true | 允许修改密码 |
+| `ultilogin.changepassword` | op | 允许修改密码 |
 | `ultilogin.admin` | op | 管理员命令权限 |
+
+默认只有 OP 可以使用 `/changepassword`。普通玩家登录后仍需单独授予
+`ultilogin.changepassword` 权限。例如，使用 LuckPerms 时，在控制台执行
+`lp group default permission set ultilogin.changepassword true` 可授权默认组。
 
 ## 数据存储
 
