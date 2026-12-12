@@ -219,6 +219,10 @@ class PaperProtectionCompatibilityTest {
         // UUID lookup is authoritative; a lost connection must not be promoted by its queued task.
         tickWithOnlineConnection(null);
         verify(reconnecting, never()).leaveVehicle();
+
+        Cancellable mount = (Cancellable) mountEvent(reconnecting);
+        core.protectMount(reconnecting, mount);
+        assertThat(mount.isCancelled()).isFalse();
     }
 
     private Player reconnectingPlayer() {

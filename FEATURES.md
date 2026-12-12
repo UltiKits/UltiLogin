@@ -248,6 +248,8 @@ contribute one each. The two keypad handlers in `CredentialGuiListener` bring th
 The mount listener delegates to the core bean's `protectMount(Entity, Cancellable)` so both
 share the same connection state. Already-online players are protected immediately. New connections
 have one tick for vehicle restoration before an unauthenticated rider is dismounted.
+Delayed join keypads and queued GUI or text prompts run
+only if the original connection is still current and unauthenticated.
 
 **Historical event-capability reference (2.x only)**
 
