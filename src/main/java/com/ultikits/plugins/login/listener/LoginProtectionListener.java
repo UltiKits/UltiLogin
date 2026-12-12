@@ -181,7 +181,7 @@ public class LoginProtectionListener implements Listener {
         // Open GUI if enabled (with delay for proper loading)
         if (loginService.getConfig().isGuiModeEnabled()) {
             loginService.scheduler().entity(player).runLater(Ticks.of(20), () -> {
-                if (player.isOnline() && !loginService.isLoggedIn(player.getUniqueId())) {
+                if (Bukkit.getPlayer(joining) == player && !loginService.isLoggedIn(joining)) {
                     // Check if already has valid session (handled in onPlayerJoin)
                     if (loginService.hasValidSession(player)) {
                         return;
@@ -740,8 +740,8 @@ public class LoginProtectionListener implements Listener {
         if (loginService.getConfig().isGuiModeEnabled()) {
             // Reopen GUI
             dispatchOnMainThread(player, plugin, bukkitPlugin, loginService, () -> {
-                if (player.isOnline() && !loginService.isLoggedIn(player.getUniqueId())) {
-                    UUID uuid = player.getUniqueId();
+                UUID uuid = player.getUniqueId();
+                if (Bukkit.getPlayer(uuid) == player && !loginService.isLoggedIn(uuid)) {
                     // An account created on the web has no game password, so the number pad can
                     // never succeed and would keep the player from typing /panel: tell them to
                     // log in with /panel and set a backup password (maintainer decision 2026-10-09).
@@ -786,8 +786,8 @@ public class LoginProtectionListener implements Listener {
                 // and this tick, it still sent the login/register instruction to an
                 // already-authenticated player. Re-check exactly what the GUI branch checks
                 // before sending anything.
-                if (player.isOnline() && !loginService.isLoggedIn(player.getUniqueId())) {
-                    UUID uuid = player.getUniqueId();
+                UUID uuid = player.getUniqueId();
+                if (Bukkit.getPlayer(uuid) == player && !loginService.isLoggedIn(uuid)) {
                     if (loginService.isRegistered(uuid) && loginService.hasNoGamePassword(uuid)) {
                         // No password can match an account created on the web: point it at /panel
                         // and the backup password, as the GUI branch does.
