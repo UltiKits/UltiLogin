@@ -309,7 +309,8 @@ The two keypad flows use 54-slot Paper inventories owned by `CredentialGuiPage`.
 `CredentialGuiListener` handles clicks and window closure, and the authentication guard recognizes
 only the exact active credential window for that player. These four classes are covered in the GUI
 rows of `UAT-CHECKLIST.md` and excluded from the JaCoCo gate.
-On either keypad, pressing a hotbar number key while hovering a digit button enters that button's
+On both keypads, a fast double-click counts as two presses. The extra collection event never
+activates a digit or control. On either keypad, pressing a hotbar number key while hovering a digit button enters that button's
 digit once without swapping any items (`CredentialGuiListener#onClick`).
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |

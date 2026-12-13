@@ -5,6 +5,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.inventory.Inventory;
@@ -22,9 +23,8 @@ public class CredentialGuiListener implements Listener {
             return;
         }
         event.setCancelled(true);
-        if (top.equals(event.getClickedInventory())) {
-            // Grid in UltiTools-API 7.1.0 drops a second left click on the same slot within
-            // 250 ms; a keypad must record each intended digit (UltiKits/UltiTools-Reborn#1213).
+        // The client sends a collection gesture after both left clicks have already fired.
+        if (event.getClick() != ClickType.DOUBLE_CLICK && top.equals(event.getClickedInventory())) {
             CredentialGuiPage.click(player, top, event.getRawSlot());
         }
     }
