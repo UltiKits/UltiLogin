@@ -45,6 +45,52 @@ class CredentialKeypadDispatchTest {
     @Autowired private LoginService service;
 
     @Test
+    void loginCountsOnlyPhysicalClicks(ServerMock server) {
+        PlayerMock player = server.addPlayer("LoginClicks");
+        assertThat(service.register(player, "0012")).isTrue();
+        service.invalidateSession(player.getUniqueId());
+        new TestTime(server).advanceTicks(20);
+        assertThat(player.getOpenInventory().title()).isEqualTo(service.text(player, ConfigTextDefaults.GUI_LOGIN_TITLE));
+        checkDoubleClicks(server, player);
+    }
+
+    @Test
+    void registrationCountsOnlyPhysicalClicks(ServerMock server) {
+        PlayerMock player = server.addPlayer("RegisterClicks");
+        new TestTime(server).advanceTicks(20);
+        assertThat(player.getOpenInventory().title()).isEqualTo(service.text(player, ConfigTextDefaults.GUI_REGISTER_TITLE));
+        checkDoubleClicks(server, player);
+    }
+
+    private static void checkDoubleClicks(ServerMock server, PlayerMock player) {
+        InventoryView view = player.getOpenInventory();
+        var time = new TestTime(server);
+        int clear = 33;
+        for (int slot : new int[]{38, 10, 11, 12, 19, 20, 21, 28, 29, 30}) {
+            left(server, view, slot);
+            time.advanceTicks(2);
+            left(server, view, slot);
+            collect(server, view, slot);
+            assertThat(mask(view)).as("digit slot %d", slot).isEqualTo("● ● ○ ○");
+            left(server, view, clear);
+            assertThat(mask(view)).isEqualTo("○ ○ ○ ○");
+        }
+
+        left(server, view, DIGIT);
+        collect(server, view, clear);
+        collect(server, view, 24); // Confirm
+        collect(server, view, 42); // Exit
+        time.advanceTicks(2);
+        assertThat(player.getOpenInventory().getTopInventory()).isSameAs(view.getTopInventory());
+        assertThat(mask(view)).isEqualTo("● ○ ○ ○");
+    }
+
+    private static void collect(ServerMock server, InventoryView view, int slot) {
+        assertThat(dispatch(server, new InventoryClickEvent(view, SlotType.CONTAINER, slot,
+                ClickType.DOUBLE_CLICK, InventoryAction.COLLECT_TO_CURSOR)).isCancelled()).isTrue();
+    }
+
+    @Test
     void twoClicksTwoTicksApartEnterTwoDigitsAndCancelledClickEntersNone(ServerMock server) {
         PlayerMock player = server.addPlayer("Keypad");
         new LoginGUIPage(player, module, service).open();
@@ -95,8 +141,8 @@ class CredentialKeypadDispatchTest {
                 Map.of(LOWER, stack))).isCancelled()).isTrue();
         assertThat(dispatch(server, new InventoryClickEvent(current, SlotType.CONTAINER, DIGIT,
                 ClickType.NUMBER_KEY, InventoryAction.HOTBAR_SWAP, 0)).isCancelled()).isTrue();
-        assertThat(dispatch(server, new InventoryClickEvent(current, SlotType.CONTAINER, DIGIT,
-                ClickType.DOUBLE_CLICK, InventoryAction.COLLECT_TO_CURSOR)).isCancelled()).isTrue();
+        collect(server, current, DIGIT);
+        assertThat(mask(current)).isEqualTo("● ○ ○ ○");
         assertThat(player.getInventory().getItem(0)).isEqualTo(stack);
         assertThat(current.getTopInventory().getItem(DIGIT).getType()).isEqualTo(Material.WHITE_WOOL);
 

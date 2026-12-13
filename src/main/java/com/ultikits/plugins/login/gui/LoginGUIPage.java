@@ -7,7 +7,6 @@ import com.ultikits.plugins.login.config.ConfigTextDefaults;
 import com.ultikits.ultitools.text.Arg;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryCloseEvent;
@@ -23,7 +22,7 @@ import java.util.UUID;
 /**
  * GUI page for player login with numeric keypad.
  * 54-slot GUI with:
- * - Numbers 1-9 (wool blocks with quantity representing number)
+ * - Digits 0-9
  * - Confirm button (green)
  * - Clear button (red)
  * - Exit button (orange)
@@ -36,13 +35,6 @@ public final class LoginGUIPage extends CredentialGuiPage {
     private final UltiToolsPlugin plugin;
     private final StringBuilder passwordInput = new StringBuilder();
     private final int passwordLength;
-
-    // Number slots in 54-slot inventory (arranged as keypad)
-    private static final int[] NUMBER_SLOTS = {
-        10, 11, 12,  // 1, 2, 3
-        19, 20, 21,  // 4, 5, 6
-        28, 29, 30   // 7, 8, 9
-    };
 
     // Control button slots
     private static final int CONFIRM_SLOT = 24;
@@ -64,12 +56,8 @@ public final class LoginGUIPage extends CredentialGuiPage {
         background.setItemMeta(meta);
         fill(background);
         
-        // Add number buttons
-        for (int i = 0; i < 9; i++) {
-            int number = i + 1;
-            setButton(NUMBER_SLOTS[i], createNumberIcon(number), () -> onNumberClick(number));
-        }
-        
+        renderKeypad(this::onNumberClick);
+
         // Add control buttons
         setButton(CONFIRM_SLOT, createConfirmIcon(), () -> runOnNextTick(this::attemptLogin));
         setButton(CLEAR_SLOT, createClearIcon(), () -> {
@@ -205,21 +193,6 @@ public final class LoginGUIPage extends CredentialGuiPage {
         }
         
         setItem(DISPLAY_SLOT, display);
-    }
-    
-    /**
-     * Create number icon with wool.
-     */
-    private ItemStack createNumberIcon(int number) {
-        ItemStack wool = new ItemStack(DIGIT_MATERIALS[number - 1], number);
-        
-        ItemMeta meta = wool.getItemMeta();
-        if (meta != null) {
-            meta.displayName(Component.text(number, NamedTextColor.WHITE, TextDecoration.BOLD));
-            wool.setItemMeta(meta);
-        }
-        
-        return wool;
     }
     
     /**

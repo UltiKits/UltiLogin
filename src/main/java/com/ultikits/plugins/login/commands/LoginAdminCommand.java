@@ -100,7 +100,7 @@ public class LoginAdminCommand extends BaseCommandExecutor {
      */
     @CmdMapping(format = "forcelogin <player>")
     public void forceLogin(@CmdSender CommandSender sender, @CmdParam("player") String playerName) {
-        Player player = Bukkit.getPlayer(playerName);
+        Player player = Bukkit.getPlayerExact(playerName);
         if (player == null || !player.isOnline()) {
             sender.sendMessage(loginService.text(sender, ConfigTextDefaults.ADMIN_PLAYER_NOT_FOUND, Arg.string("player", playerName)));
             return;
@@ -117,7 +117,7 @@ public class LoginAdminCommand extends BaseCommandExecutor {
         }
         
         if (loginService.forceLogin(player)) {
-            sender.sendMessage(loginService.text(sender, ConfigTextDefaults.ADMIN_FORCE_LOGIN, Arg.string("player", playerName)));
+            sender.sendMessage(loginService.text(sender, ConfigTextDefaults.ADMIN_FORCE_LOGIN, Arg.string("player", player.getName())));
             player.sendMessage(loginService.text(player, "login.admin.force_login_notify"));
         } else {
             sender.sendMessage(loginService.text(sender, "login.admin.force_login_failed"));

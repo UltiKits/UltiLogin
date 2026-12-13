@@ -2,6 +2,8 @@ package com.ultikits.plugins.login.gui;
 
 import com.ultikits.plugins.login.service.LoginService;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -11,7 +13,11 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 
+import java.util.function.IntConsumer;
+
 public abstract class CredentialGuiPage {
+    private static final String DIGITS = "1234567890";
+    private static final int[] DIGIT_SLOTS = {10, 11, 12, 19, 20, 21, 28, 29, 30, 38};
     protected static final Material[] DIGIT_MATERIALS = {
             Material.WHITE_WOOL, Material.ORANGE_WOOL, Material.MAGENTA_WOOL,
             Material.LIGHT_BLUE_WOOL, Material.YELLOW_WOOL, Material.LIME_WOOL,
@@ -66,6 +72,23 @@ public abstract class CredentialGuiPage {
     protected final void fill(ItemStack item) {
         for (int slot = 0; slot < active.inventory.getSize(); slot++) {
             setItem(slot, item);
+        }
+    }
+
+    public static boolean containsOnlyDigits(String input) {
+        return !input.isEmpty() && input.chars().allMatch(c -> DIGITS.indexOf(c) >= 0);
+    }
+
+    protected final void renderKeypad(IntConsumer onDigit) {
+        for (int i = 0; i < DIGITS.length(); i++) {
+            int digit = DIGITS.charAt(i) - '0';
+            ItemStack icon = digit == 0
+                    ? new ItemStack(Material.BLACK_WOOL, 1)
+                    : new ItemStack(DIGIT_MATERIALS[digit - 1], digit);
+            var meta = icon.getItemMeta();
+            meta.displayName(Component.text(digit, NamedTextColor.WHITE, TextDecoration.BOLD));
+            icon.setItemMeta(meta);
+            setButton(DIGIT_SLOTS[i], icon, () -> onDigit.accept(digit));
         }
     }
 

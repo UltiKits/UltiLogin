@@ -33,6 +33,40 @@ class AdminCommandDispatchTest {
     @Autowired private Messages messages;
 
     @Test
+    void forceLoginRejectsOfflineNameWithOnlinePrefixMatch(ServerMock server) {
+        PlayerMock admin = registerAdmin(server, "LoginAdmin");
+        PlayerMock other = waitingPlayer(server, "Steve_2");
+
+        expect(server, admin, "logadmin forcelogin Steve", "login.admin.player_not_found",
+                Arg.string("player", "Steve"));
+        assertThat(service.isLoggedIn(other.getUniqueId())).isFalse();
+    }
+
+    @Test
+    void forceLoginRequiresFullNameAmongSimilarPlayers(ServerMock server) {
+        PlayerMock admin = registerAdmin(server, "LoginAdmin");
+        PlayerMock other = waitingPlayer(server, "Steve_2");
+        PlayerMock target = waitingPlayer(server, "Steve");
+
+        expect(server, admin, "logadmin forcelogin Ste", "login.admin.player_not_found",
+                Arg.string("player", "Ste"));
+        assertThat(service.isLoggedIn(target.getUniqueId())).isFalse();
+        assertThat(service.isLoggedIn(other.getUniqueId())).isFalse();
+
+        expect(server, admin, "logadmin forcelogin steve", "login.admin.force_login",
+                Arg.string("player", "Steve"));
+        assertThat(service.isLoggedIn(target.getUniqueId())).isTrue();
+        assertThat(service.isLoggedIn(other.getUniqueId())).isFalse();
+    }
+
+    private PlayerMock waitingPlayer(ServerMock server, String name) {
+        PlayerMock player = server.addPlayer(name);
+        assertThat(service.register(player, OLD_PASSWORD)).isTrue();
+        service.invalidateSession(player.getUniqueId());
+        return player;
+    }
+
+    @Test
     void administratorCanRecoverAnAccountWithALiteralQuoteInTheOldPassword(ServerMock server) {
         PlayerMock account = server.addPlayer("QuotedAccount");
         PlayerMock admin = registerAdmin(server, "ResetAdmin");

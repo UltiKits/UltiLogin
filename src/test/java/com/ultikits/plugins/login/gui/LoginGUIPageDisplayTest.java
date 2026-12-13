@@ -30,6 +30,23 @@ class LoginGUIPageDisplayTest {
     @Autowired private LoginService loginService;
 
     @Test
+    void logsInWithZero(ServerMock server) {
+        PlayerMock player = server.addPlayer("Returning");
+        assertThat(loginService.isPasswordValid("0102")).isTrue();
+        assertThat(loginService.register(player, "0102")).isTrue();
+        loginService.invalidateSession(player.getUniqueId());
+        new LoginGUIPage(player, module, loginService).open();
+        InventoryView view = player.getOpenInventory();
+        ItemStack zero = view.getTopInventory().getItem(38);
+        assertThat(zero.getAmount()).isPositive();
+        assertThat(PlainTextComponentSerializer.plainText().serialize(zero.getItemMeta().displayName()))
+                .isEqualTo("0");
+        click(server, view, 38, 10, 38, 11);
+        new TestTime(server).advanceTicks(5);
+        assertThat(loginService.isLoggedIn(player.getUniqueId())).isTrue();
+    }
+
+    @Test
     void fillsOneGlyphPerDigit(ServerMock server) {
         InventoryView view = openReturningPlayer(server).getOpenInventory();
         click(server, view, 10);
