@@ -14,11 +14,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   该文件中的自定义值继续使用原有颜色码和占位符。
 - Credential commands now use the UltiTools-API 7.1.0 argument rules: a double quote at the start of an argument
   opens a quoted value, which loses the surrounding quotes; an unclosed quote is rejected. An existing account
-  with a literal double quote in its password may no longer be able to log in using the same command text.
+  with a password starting with a double quote may no longer be able to log in using the same command text.
   An administrator can use `/logadmin reset <player>` to generate a replacement. Registration and password changes
   use the new rules as well. See UltiKits/UltiTools-Reborn#1214.
 - 凭据命令采用 UltiTools-API 7.1.0 的参数规则：参数开头的双引号会开启引号内容，成对的外层引号不计入值，未闭合的引号会被拒绝。
-  旧账户的密码如果含有字面双引号，升级后用原命令文本可能无法登录。管理员可用 `/logadmin reset <player>` 生成替代密码。
+  旧账户的密码如果以字面双引号开头，升级后用原命令文本可能无法登录。管理员可用 `/logadmin reset <player>` 生成替代密码。
   新注册和改密也使用新规则。见 UltiKits/UltiTools-Reborn#1214。
 - The login and registration keypads use the public Paper inventory API so rapid clicks on the same digit still count
   individually. UltiTools-API 7.1.0's Grid suppresses a second left click on the same slot within 250 ms

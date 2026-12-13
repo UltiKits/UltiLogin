@@ -149,6 +149,10 @@ UltiCloud 连不上时用的备用密码：玩家登录后用 `/setpassword` 设
 
 ### Known limitations / 已知限制
 
+- **Mount protection fails open for an untracked player.** To let Paper restore saved vehicles,
+  the listener allows mounts until it marks that connection ready. A fake player without `NPC`
+  metadata that never fires a join event, or a player missed when the module loads during the
+  join tick, can remain untracked. Vehicle and player movement restrictions still apply.
 - **An unauthenticated player above the void keeps falling.** Void damage, like other damage, is suppressed
   while they are not logged in. They keep falling until they log in and normal damage resumes, or the login
   timeout disconnects them.
@@ -160,10 +164,10 @@ UltiCloud 连不上时用的备用密码：玩家登录后用 `/setpassword` 设
   `max-register-per-ip`; a successful creation records that address and has no game password. Nobody is logged in,
   and a player who is online and not logged in is told to run `/panel` again. Addresses are kept in memory until each
   link's local deadline (60 seconds to ten minutes after receipt) plus 25 hours (UltiCloud's 24-hour redelivery
-  window and one hour of margin), not evicted by newer links. After a restart, that address is unknown: a requested
-  account is created with an empty address and does not count against the limit. The address is also treated as
-  unknown if UltiCloud reports the sign-in for a different player than the one who requested the link, which a
-  correctly working gateway never does.
+  window and one hour of margin). Newer links do not evict them. If a registration names a different player
+  from the recorded requester, UltiLogin rejects the registration without messaging that player, even if they
+  already have a game account. A restart clears the record. A requested new account then has an empty address
+  and does not count against the limit.
 - **A crash between creating the account and UltiTools-API recording the answer makes UltiCloud's redelivery answer
   "account exists".** The account itself is untouched; only the answer UltiCloud receives differs.
 - **An existing account that completes a web sign-in keeps its password hash, salt and identity.** Its last IP, last login
@@ -201,8 +205,9 @@ UltiCloud 连不上时用的备用密码：玩家登录后用 `/setpassword` 设
   不能移动、聊天或执行未放行的命令。
 - **迟到的网页登录可以按请求建号，但不让任何人登录。** 若玩家已退出、其密码已改，或链接已在本地结束，仍会按请求时的地址检查
   `max-register-per-ip`；允许建号时会记录该地址，账号没有游戏密码，但不会让任何人登录；此刻在线且未登录的玩家会被提示重新执行 `/panel`。
-  地址保存在内存中，直到各链接的本地期限（收到链接后 60 秒至十分钟）再加 25 小时（UltiCloud 的 24 小时重投窗口外加一小时余量），不会被新链接挤掉；若 UltiCloud 报告的完成玩家与请求链接的玩家不同（正常工作的网关不会如此），地址同样视为未知。服务器重启后地址才会未知：
-  此时要求创建的账号地址为空，不计入上限。
+  地址保存在内存中，直到各链接的本地期限（收到链接后 60 秒至十分钟）再加 25 小时（UltiCloud 的 24 小时重投窗口外加一小时余量），不会被新链接挤掉。
+  若建号请求中的玩家与记录的链接申请人不同，即使该玩家已有游戏账号，UltiLogin 也会拒绝建号，且不会向该玩家发送消息。
+  服务器重启后记录丢失，此时按请求创建的新账号地址为空，不计入上限。
 - **建号成功后、UltiTools-API 记下回执前服务器崩溃，UltiCloud 重投时会被回执为"账号已存在"。** 账号本身不受影响，只是 UltiCloud 收到的回执不同。
 - **已有账号完成网页登录时，密码哈希、盐和身份保持不变。** 其最后登录 IP、最后登录时间和登录次数会像 `/login` 一样更新。
 - **网页注册尚未完成时在游戏内注册，会保留游戏内账号。** 若玩家在网页注册完成前执行了 `/register`，游戏内注册的账号（及其游戏密码）
@@ -449,8 +454,8 @@ UltiLogin 启用期间会在服务器日志（Log4j 根日志器）上挂一个�
 
 ## 升级到 3.x / Upgrading to 3.x
 
-- 旧密码含字面双引号时，用原命令文本可能无法登录。请由管理员在游戏内执行 `/logadmin reset <player>` 并私下转交新密码。
-  Passwords containing literal double quotes may no longer work with the same command text. Have an administrator
+- 旧密码以字面双引号开头时，用原命令文本可能无法登录。请由管理员在游戏内执行 `/logadmin reset <player>` 并私下转交新密码。
+  Passwords starting with a double quote may no longer work with the same command text. Have an administrator
   run `/logadmin reset <player>` in game and share the generated password privately.
 - `lang/` 下的自定义翻译不会自动迁移。按[迁移对照表](docs/migration-6x-to-7x.md)将它们改成 MiniMessage，
   写入 `plugins/UltiTools/pluginConfig/UltiLogin/messages/<locale>.yml`。

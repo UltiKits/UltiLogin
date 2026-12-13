@@ -71,8 +71,7 @@ public class LoginService {
     // Track player join times for timeout
     private final Map<UUID, Long> joinTimes = new ConcurrentHashMap<>();
 
-    // Track player original locations
-    private final Map<UUID, Location> originalLocations = new ConcurrentHashMap<>();
+    private final PendingReturns pendingReturns;
 
     // Sessions (IP:UUID -> last login time)
     private final Map<String, Long> sessions = new ConcurrentHashMap<>();
@@ -127,7 +126,7 @@ public class LoginService {
     // Locked UUIDs (UUID -> unlock time)
     private final Map<UUID, Long> lockedUuids = new ConcurrentHashMap<>();
 
-    // Invalidation generation per player -- incremented by invalidateSession(UUID), used to
+    // Invalidation generation per player -- incremented on quit or credential invalidation, used to
     // fence panel-link requests captured before an invalidation that landed before the request
     // was actually published. See PR #18 and requestPanelLink(Player, long)'s javadoc.
     private final Map<UUID, AtomicLong> invalidationGenerations = new ConcurrentHashMap<>();
@@ -256,6 +255,7 @@ public class LoginService {
     public LoginService(UltiToolsPlugin plugin, LoginConfig config) {
         this.plugin = plugin;
         this.config = config;
+        this.pendingReturns = new PendingReturns(plugin);
         this.dataOperator = plugin.getDataOperator(AccountData.class);
         this.bukkitPlugin = Bukkit.getPluginManager().getPlugin("UltiTools");
         this.playerLinkPort = new FrameworkPlayerLinkPort(plugin);
@@ -306,8 +306,8 @@ public class LoginService {
     }
 
     /**
-     * Install this module's handler for link completions and expiries with the framework's player-link API, after
-     * UltiLogin's registerSelf accepts the runtime compatibility gate, never from container refresh.
+     * Install this module's handler for link completions and expiries with the framework's player-link API
+     * during module registration, after container refresh.
      * The framework calls it for every completion and expiry of this server's links, including
      * completions redelivered after a restart. A framework that refuses the handler (not enabled, or another module
      * owns it) is reported once in the console: {@code /panel} can still create links, but nobody is logged in by
@@ -333,7 +333,6 @@ public class LoginService {
         pendingCredentialGuiReopenTasks.clear();
         loggedInPlayers.clear();
         joinTimes.clear();
-        originalLocations.clear();
         failedAttempts.clear();
         failedAttemptsByUuid.clear();
         failingAccountsByIp.clear();
@@ -785,8 +784,7 @@ public class LoginService {
 
     /**
      * Get the current invalidation generation for a player -- a counter {@link
-     * #invalidateSession(UUID)} increments every time it runs for that player, defaulting to
-     * {@code 0} for a player who has never been invalidated.
+     * #invalidateSession(UUID)} and quit advance to invalidate previously captured requests.
      * <p>
      * Callers that schedule work asynchronously after a player-facing action (e.g. {@code
      * /panel}'s worker, which waits for the framework's create before {@link #requestPanelLink(Player,
@@ -798,8 +796,8 @@ public class LoginService {
      * @return the current invalidation generation, {@code 0} if never invalidated
      */
     public long getInvalidationGeneration(UUID playerUuid) {
-        AtomicLong generation = invalidationGenerations.get(playerUuid);
-        return generation == null ? 0L : generation.get();
+        // Register the capture before scheduling so quit can also invalidate a first request.
+        return invalidationGenerations.computeIfAbsent(playerUuid, k -> new AtomicLong()).get();
     }
 
     /**
@@ -901,10 +899,7 @@ public class LoginService {
      * since potion effects and teleports are main-thread-only Bukkit APIs and a caller revoking a
      * session (e.g. an admin command) is not guaranteed to already be there.
      * <p>
-     * If a spawn teleport applies, the player's current location is recorded into {@code
-     * originalLocations} (only if not already present -- {@link #completeLogin(Player)} removes
-     * that entry on every successful login, so a revoked-and-reconnected player would otherwise
-     * have no recorded location to restore on their next successful login).
+     * Persist the first return position before moving the player, including on revocation.
      *
      * @param player the online player to apply the protections to
      */
@@ -926,9 +921,8 @@ public class LoginService {
             if (config.isSpawnLocationEnabled()) {
                 World world = Bukkit.getWorld(config.getSpawnWorld());
                 if (world != null) {
-                    originalLocations.putIfAbsent(player.getUniqueId(), player.getLocation().clone());
                     Location spawn = new Location(world, config.getSpawnX(), config.getSpawnY(), config.getSpawnZ());
-                    player.teleport(spawn);
+                    pendingReturns.sendToSpawn(player, spawn);
                 }
             }
         });
@@ -1098,9 +1092,6 @@ public class LoginService {
         loggedInPlayers.put(uuid, false);
         joinTimes.put(uuid, clock.getAsLong());
         
-        // Store original location
-        originalLocations.put(uuid, player.getLocation().clone());
-        
         // Check session
         if (hasValidSession(player)) {
             completeLogin(player);
@@ -1140,10 +1131,17 @@ public class LoginService {
         UUID uuid = player.getUniqueId();
         loggedInPlayers.remove(uuid);
         joinTimes.remove(uuid);
-        originalLocations.remove(uuid);
+        // A retired entity task never runs its own cleanup.
+        cancelPendingCredentialGuiReopen(uuid);
         // A link belongs to the connection that asked for it: a completion still in flight when the
         // player left must not log in whoever joins next under the same name (gate-1 review F1).
-        dropPendingPanelRequests(uuid);
+        AtomicLong generationCell = invalidationGenerations.get(uuid);
+        if (generationCell != null) {
+            synchronized (generationCell) {
+                generationCell.incrementAndGet();
+                dropPendingPanelRequests(uuid);
+            }
+        }
         clearPanelPause(uuid);
     }
     
@@ -1175,17 +1173,8 @@ public class LoginService {
         // Remove blind effect
         player.removePotionEffect(PotionEffectType.BLINDNESS);
 
-        // Restore original location if we teleported to spawn. The check is on the entry's
-        // presence, not the *current* value of spawn-location.enabled: the entry is the record
-        // that a teleport actually happened (recorded by onPlayerJoin / applyNoSessionProtections
-        // at teleport time). Gating this on the current config instead stranded a player at spawn
-        // and discarded their saved location if the setting was flipped to false between the
-        // teleport and this call (PR #18).
-        Location original = originalLocations.get(uuid);
-        if (original != null) {
-            player.teleport(original);
-        }
-        originalLocations.remove(uuid);
+        // A pending return survives changes to the spawn setting.
+        pendingReturns.restore(player);
     }
 
     /**
@@ -1624,7 +1613,8 @@ public class LoginService {
      * that arrives before create returns. Every operation under this cell must be non-blocking. The callback queues
      * main-thread publication before either event can be queued;
      * only that task re-keys the local id to the gateway's link id, after checking the generation and local entry
-     * again. An invalidation or quit in flight discards the link. The worker waits outside the lock, for at most
+     * again. An invalidation or quit in flight discards the link and logs the discard.
+     * A main-thread caller fails immediately because publication needs that thread. The worker waits for at most
      * the local create cap (45 seconds), for publication rather than just the raw create answer. A timeout and
      * publication choose one terminal result under the same cell, so a late task cannot resurrect the request.
      * {@code PanelCommand} checks once more on the main thread ({@link #isPanelRequestCurrent(UUID, String, long)}).
@@ -1645,6 +1635,9 @@ public class LoginService {
         try {
             if (!isPanelEnabled()) {
                 return new PanelLinkResult(false, null, "Panel integration not enabled");
+            }
+            if (Bukkit.isPrimaryThread()) {
+                return new PanelLinkResult(false, null, "Panel link requests require a worker thread");
             }
             String playerName = player.getName();
             boolean authenticated = isLoggedIn(playerUuid);
@@ -1716,6 +1709,7 @@ public class LoginService {
                 } else if (cell.get() != expectedGeneration || !pendingPanelRequests.containsKey(requestId)) {
                     cleanupPanelRequest(requestId);
                     publication.complete(stalePanelCreation());
+                    plugin.getLogger().info(logText("login.log.panel_link_discarded"));
                 } else {
                     String linkId = creation.linkId();
                     long deadline = linkDeadline(creation.expiresAt());
@@ -2013,10 +2007,7 @@ public class LoginService {
     private PlayerLinkPort.CompletionResult answerLateCompletion(PlayerLinkPort.LinkCompletion completion,
                                                                   AccountData account, Player player) {
         PlayerLinkPort.CompletionResult result;
-        if (account != null) {
-            result = completion.provisionGameAccount() ? PlayerLinkPort.CompletionResult.ACCOUNT_EXISTS
-                    : PlayerLinkPort.CompletionResult.NOT_REQUESTED;
-        } else if (!completion.provisionGameAccount()) {
+        if (!completion.provisionGameAccount()) {
             result = PlayerLinkPort.CompletionResult.NOT_REQUESTED;
         } else {
             PanelLinkOrigin origin = panelLinkOrigins.get(completion.linkId());
@@ -2024,8 +2015,14 @@ public class LoginService {
                 panelLinkOrigins.remove(completion.linkId(), origin);
                 origin = null;
             }
-            String ip = origin != null && origin.playerUuid.equals(completion.playerUuid()) ? origin.ip : "";
-            if (!ip.isEmpty() && registrationLimitReached(ip)) {
+            if (origin != null && !origin.playerUuid.equals(completion.playerUuid())) {
+                // A known mismatch cannot use the unknown-address fallback or notify the unrelated player.
+                return refuse(completion, PlayerLinkPort.CompletionResult.REGISTRATION_REJECTED, null, null);
+            }
+            String ip = origin == null ? "" : origin.ip;
+            if (account != null) {
+                result = PlayerLinkPort.CompletionResult.ACCOUNT_EXISTS;
+            } else if (!ip.isEmpty() && registrationLimitReached(ip)) {
                 result = PlayerLinkPort.CompletionResult.REGISTRATION_REJECTED;
             } else {
                 result = insertWebAccount(completion.playerUuid(), completion.playerName(), ip)
