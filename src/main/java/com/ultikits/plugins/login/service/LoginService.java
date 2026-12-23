@@ -357,9 +357,7 @@ public class LoginService {
      * Check if player is registered.
      */
     public boolean isRegistered(UUID playerUuid) {
-        List<AccountData> accounts = dataOperator.query()
-            .where("player_uuid").eq(playerUuid.toString())
-            .list();
+        List<AccountData> accounts = AccountWrites.find(dataOperator, "player_uuid", playerUuid.toString());
         return !accounts.isEmpty();
     }
 
@@ -367,9 +365,7 @@ public class LoginService {
      * Check if player is registered by name.
      */
     public boolean isRegisteredByName(String playerName) {
-        List<AccountData> accounts = dataOperator.query()
-            .where("player_name").eq(playerName)
-            .list();
+        List<AccountData> accounts = AccountWrites.find(dataOperator, "player_name", playerName);
         return !accounts.isEmpty();
     }
     
@@ -582,7 +578,7 @@ public class LoginService {
         String hash = hashPassword(password, salt);
         
         // Create account
-        dataOperator.insert(newAccountRow(player, hash, salt, ip));
+        AccountWrites.insert(dataOperator, newAccountRow(player, hash, salt, ip));
         
         // Auto login after register
         completeLogin(player);
@@ -1328,7 +1324,7 @@ public class LoginService {
             return false;
         }
 
-        dataOperator.delById(account.getId());
+        AccountWrites.delete(dataOperator, account.getId());
 
         // End every session and, if online, force the player back into the unauthenticated
         // state and reinitialize their login timeout (PR #18):
@@ -1348,9 +1344,7 @@ public class LoginService {
      * Get account by player name.
      */
     public AccountData getAccountByName(String playerName) {
-        List<AccountData> accounts = dataOperator.query()
-            .where("player_name").eq(playerName)
-            .list();
+        List<AccountData> accounts = AccountWrites.find(dataOperator, "player_name", playerName);
         return accounts.isEmpty() ? null : accounts.get(0);
     }
     
@@ -1385,9 +1379,7 @@ public class LoginService {
      * Get account by UUID.
      */
     public AccountData getAccount(UUID playerUuid) {
-        List<AccountData> accounts = dataOperator.query()
-            .where("player_uuid").eq(playerUuid.toString())
-            .list();
+        List<AccountData> accounts = AccountWrites.find(dataOperator, "player_uuid", playerUuid.toString());
         return accounts.isEmpty() ? null : selectCanonicalAccount(accounts);
     }
 
@@ -1474,9 +1466,7 @@ public class LoginService {
      * Count registrations by IP.
      */
     private int countRegistrationsByIp(String ip) {
-        List<AccountData> accounts = dataOperator.query()
-            .where("register_ip").eq(ip)
-            .list();
+        List<AccountData> accounts = AccountWrites.find(dataOperator, "register_ip", ip);
         return accounts.size();
     }
     
@@ -2084,7 +2074,7 @@ public class LoginService {
      */
     private boolean insertWebAccount(UUID playerUuid, String playerName, String ip) {
         try {
-            dataOperator.insert(newAccountRow(playerUuid, playerName, "", "", ip));
+            AccountWrites.insert(dataOperator, newAccountRow(playerUuid, playerName, "", "", ip));
             return true;
         } catch (RuntimeException e) {
             plugin.getLogger().error(logText("login.log.web_account_create_failed",

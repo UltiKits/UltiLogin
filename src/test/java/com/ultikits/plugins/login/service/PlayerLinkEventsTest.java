@@ -811,7 +811,8 @@ class PlayerLinkEventsTest {
             assertMessage("panel_account_create_failed", 1);
             verify(UltiLoginTestHelper.getMockLogger()).error(
                     LoginText.serverPlain(messages, "login.log.web_account_create_failed",
-                            Arg.string("player", "TestPlayer"), Arg.string("error", "database unavailable")));
+                            Arg.string("player", "TestPlayer"), Arg.string("error",
+                                    "Account insert reported a storage error (RuntimeException); the change may or may not have been saved")));
             assertCountdownResumedWithTheTimeLeft();
         }
 

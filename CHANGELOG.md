@@ -21,6 +21,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `config.yml` and restart to keep syncing every commit.
 - 使用 SQLite 时，UltiTools-API 7.8.0 默认不再对每次提交都同步落盘。断电或操作系统崩溃可能丢失最后几次账号改动，例如刚重置的密码。
   如需保持每次提交都落盘，请在 UltiTools 的 `config.yml` 中设置 `sqlite.synchronous: FULL` 并重启。
+- Storage failure logs now contain only the error type and codes, with the operation that failed. After a web sign-in
+  whose account creation reported an error, the player is asked to run `/panel` again to check the account.
+- 存储失败日志现在只包含错误类型、错误码和出错的操作。网页登录后创建账号时如果出现错误，会提示玩家重新执行 `/panel` 确认账号。
 
 ### Fixed
 

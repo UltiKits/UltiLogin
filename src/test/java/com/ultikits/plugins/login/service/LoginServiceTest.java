@@ -2563,7 +2563,8 @@ class LoginServiceTest {
             // Login should still succeed (update failure is logged, not propagated)
             assertThat(result.isSuccess()).isTrue();
             // ... and the console line follows the language setting (UltiKits/UltiLogin#20)
-            verify(UltiLoginTestHelper.getMockLogger()).error(eq(logLine("log_account_update_failed")), any(IllegalAccessException.class));
+            verify(UltiLoginTestHelper.getMockLogger()).error(logLine("log_account_update_failed")
+                    + ": DataAccessException ULTI-3007 > IllegalAccessException");
         }
     }
 
@@ -2588,7 +2589,8 @@ class LoginServiceTest {
             boolean result = service.changePassword(playerUuid, oldPassword, "newPass");
 
             assertThat(result).isFalse();
-            verify(UltiLoginTestHelper.getMockLogger()).error(eq(logLine("log_account_update_failed")), any(IllegalAccessException.class));
+            verify(UltiLoginTestHelper.getMockLogger()).error(logLine("log_account_update_failed")
+                    + ": DataAccessException ULTI-3007 > IllegalAccessException");
         }
     }
 
@@ -2609,7 +2611,8 @@ class LoginServiceTest {
             String result = service.resetPassword(playerUuid);
 
             assertThat(result).isNull();
-            verify(UltiLoginTestHelper.getMockLogger()).error(eq(logLine("log_password_reset_failed")), any(IllegalAccessException.class));
+            verify(UltiLoginTestHelper.getMockLogger()).error(logLine("log_password_reset_failed")
+                    + ": DataAccessException ULTI-3007 > IllegalAccessException");
         }
 
         @Test
@@ -2623,7 +2626,8 @@ class LoginServiceTest {
             boolean result = service.resetPassword(playerUuid, "newPass");
 
             assertThat(result).isFalse();
-            verify(UltiLoginTestHelper.getMockLogger()).error(eq(logLine("log_password_reset_failed")), any(IllegalAccessException.class));
+            verify(UltiLoginTestHelper.getMockLogger()).error(logLine("log_password_reset_failed")
+                    + ": DataAccessException ULTI-3007 > IllegalAccessException");
         }
 
         @Test

@@ -97,7 +97,7 @@ What the player sees in game:
 | The address has reached `max-register-per-ip` (at `/panel`, and again if it reached it before the web sign-in finished) | "This IP has reached the maximum registration limit!" |
 | The server is not signed in to UltiCloud | "Could not create a panel link. The server must be signed in to UltiCloud; ask the server owner to run 'ulticloud login' in the console. If already signed in, check the connection and try again." (no link; the remaining login countdown is restored silently) |
 | Any other failure to create the link | "Failed to generate panel link. Please try again later." |
-| The web sign-in finished but the game account could not be created | "Your game account could not be created. Run /panel again to retry." |
+| The web sign-in finished but creating the game account reported an error | "Creating your game account reported an error. Run /panel again to check it and continue." |
 | The web sign-in finished after the link you used had ended (you left, the server restarted, or your password changed) and you are online | "Your web panel sign-in finished after the link you used had ended. Run /panel again to log in." |
 | The web sign-in finished for a name with no UltiLogin account, and no account was asked for | "You are not registered in game on this server, so the web panel cannot log you in. Use /register <password> <confirm> first." |
 
@@ -333,6 +333,10 @@ registration limit!" and is not logged in.
 | `login_count` | INT | 登录次数 |
 | `failed_attempts` | INT | 失败次数 |
 | `last_failed_time` | BIGINT | 最后失败时间 |
+
+存储失败日志会给出 ULTI 码、SQLState 和驱动错误码，请按这些码查找原因。
+
+Storage failure logs give the ULTI code, the SQLState and the driver's error code: look up these codes to find the cause.
 
 ## 登录模式说明
 

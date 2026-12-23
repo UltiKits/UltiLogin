@@ -396,7 +396,7 @@ class EmailVerificationServiceTest {
             // Should still succeed (just log the error)
             assertThat(result.isSuccess()).isTrue();
             verify(loginService).logText("login.log.account_email_update_failed");
-            verify(UltiLoginTestHelper.getMockLogger()).error(eq("Email update fixture"), any(IllegalAccessException.class));
+            verify(UltiLoginTestHelper.getMockLogger()).error("Email update fixture: DataAccessException ULTI-3007 > IllegalAccessException");
         }
 
         @Test
