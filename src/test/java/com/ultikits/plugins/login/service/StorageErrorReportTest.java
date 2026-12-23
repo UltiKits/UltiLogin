@@ -154,7 +154,7 @@ class StorageErrorReportTest {
         assertThat(clearCooldown()).isNotNull();
         server.dispatchCommand(player, "recover");
         assertCommandReportFormat("UPDATE", "recover " + CODE + " " + REPLACEMENT + " " + REPLACEMENT);
-        assertThrownReportFormat("UPDATE", () -> service.resetPasswordForRecovery(player.getUniqueId(), REPLACEMENT));
+        assertThrownReportFormat("UPDATE", () -> service.resetPasswordForRecovery(player, REPLACEMENT));
         assertThat(service.isLoggedIn(player.getUniqueId())).isFalse();
     }
 

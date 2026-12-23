@@ -7,8 +7,6 @@ import com.ultikits.plugins.login.config.LoginConfig;
 import com.ultikits.plugins.login.gui.LoginGUIPage;
 import com.ultikits.plugins.login.gui.RegisterGUIPage;
 import com.ultikits.plugins.login.service.LoginService;
-import com.ultikits.plugins.compat.login.MountProtectionListener;
-import com.ultikits.plugins.compat.login.PickItemProtectionListener;
 import com.ultikits.plugins.login.util.LoginText;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.scheduling.Scheduler;

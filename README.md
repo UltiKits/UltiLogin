@@ -196,6 +196,10 @@ UltiCloud 连不上时用的备用密码：玩家登录后用 `/setpassword` 设
   can pass it on. Run from the server console or the panel's remote console, that reply is written to
   `logs/latest.log` and mirrored to the panel log stream. Run the reset in game: the reply goes only to the operator
   who ran it, and the command line itself is logged as `/logadmin reset ******` (UltiKits/UltiLogin#57).
+- **The framework logs the address it sends a code to.** `/regs <email>` and `/recover` send their codes through
+  UltiTools-API, which writes `Email sent successfully to: <address>` to the console and `logs/latest.log` after each
+  successful send. A failed send logs the mail server's error, which can also name the address. The verification code
+  is not in these lines. UltiLogin's log mask covers only command lines, so it does not hide them.
 
 
 - **未登录的玩家在虚空上方会持续下落。** 登录前，虚空伤害和其他伤害一样被抑制；玩家会继续下落，直到登录后恢复正常伤害，
@@ -226,6 +230,9 @@ UltiCloud 连不上时用的备用密码：玩家登录后用 `/setpassword` 设
   `logadmin reset <玩家> <密码>` 都会在回复中给出新密码，以便管理员转告玩家。在服务器控制台或面板远程控制台执行时，这条回复
   会写入 `logs/latest.log` 并同步到面板日志流。请在游戏内执行重置：回复只发给执行命令的管理员，命令行本身记录为
   `/logadmin reset ******`（UltiKits/UltiLogin#57）。
+- **框架会记录验证码邮件的收件地址。** `/regs <邮箱>` 和 `/recover` 通过 UltiTools-API 发送验证码；每次发信成功后，框架会在控制台和
+  `logs/latest.log` 写入 `Email sent successfully to: <地址>`。发信失败时会记录邮件服务器返回的错误，其中也可能带有该地址。
+  这些日志不含验证码。UltiLogin 的日志遮蔽只处理命令行，不会隐藏它们。
 
 ## 配置文件
 
@@ -408,39 +415,39 @@ IP 计数在该地址最近一次失败的 `lockout-duration` 秒后过期；BOT
 **地址限制：** 代理未转发玩家地址时，玩家共用服务器看到的代理地址，因此 IP 封禁和 BOTH 的整地址防护会一起影响这些玩家。
 这不能阻止攻击者使用大量不同地址分散猜测。
 
-### Passwords in the server log / 服务器日志中的密码
+### Passwords and email codes in the server log / 服务器日志中的密码与邮箱验证码
 
 Paper writes every player command line to the server's own console and `logs/latest.log`. While UltiLogin is enabled it keeps a filter on the server's log (Log4j's root
-logger) that replaces the arguments of its password commands with `******`: `/login`, `/l`, `/register`, `/reg`,
-`/changepassword`, `/changepw`, `/cpw`, `/setpassword`, `/setpw`, `/recover`, and `/logadmin reset` (also
-`/loginadmin reset`), in any letter case and with or without a namespace such as `ultitools:`. The console then shows
+logger) that replaces the arguments of its password and email-code commands with `******`: `/login`, `/l`,
+`/register`, `/reg`, `/changepassword`, `/changepw`, `/cpw`, `/setpassword`, `/setpw`, `/recover`, `/regs` (an email
+address or a verification code), and `/logadmin reset` (also `/loginadmin reset`), in any letter case and with or
+without a namespace such as `ultitools:`. The console then shows
 `Steve issued server command: /login ******`, so a login attempt stays visible without its password. Other commands
 are logged unchanged (a command of another plugin with one of these names is masked too). The list comes from the
 commands' own declarations, so a new alias is covered automatically. The filter is removed when the module is
 unloaded. If the server's logging is not Log4j Core, the module logs a warning at start-up and these lines are not
-masked. Two cases the filter cannot cover are listed under "Known limitations" above.
+masked. The cases the filter cannot cover are listed under "Known limitations" above.
 
 The module also registers `/login`, `/l`, `/register`, `/reg`, `/changepassword`, `/changepw`,
 `/cpw`, `/setpassword`, `/setpw`, `/recover`, `/logadmin`, `/loginadmin` and `/regs` with the framework, which replaces
 their arguments with `***` in everything it sends to UltiCloud (the panel log stream, error reports, chat).
 That same registration also masks the framework's own remote-command echo, blocked/failure lines and
 remote-action audit targets as `logadmin ***` for a reset. Player-command lines in the local console and log
-files still use the module's own `******` mask, and `/regs` issued by a player stays readable locally. The command's
-own reply is unchanged (see "Known limitations").
+files use the module's own `******` mask. The command's own reply is unchanged (see "Known limitations").
 
 Paper 会把玩家输入的每条命令写入服务器本地的控制台和 `logs/latest.log`。
-UltiLogin 启用期间会在服务器日志（Log4j 根日志器）上挂一个过滤器，把其密码类命令的参数替换为 `******`：`/login`、`/l`、
-`/register`、`/reg`、`/changepassword`、`/changepw`、`/cpw`、`/setpassword`、`/setpw`、`/recover` 以及 `/logadmin reset`
+UltiLogin 启用期间会在服务器日志（Log4j 根日志器）上挂一个过滤器，把其密码类和邮箱验证码类命令的参数替换为 `******`：`/login`、`/l`、
+`/register`、`/reg`、`/changepassword`、`/changepw`、`/cpw`、`/setpassword`、`/setpw`、`/recover`、`/regs`（邮箱地址或验证码）以及 `/logadmin reset`
 （也包括 `/loginadmin reset`），不区分大小写，带或不带 `ultitools:` 之类的命名空间前缀均可。控制台上显示为
 `Steve issued server command: /login ******`，登录尝试仍然可见，但看不到密码。其他命令照常记录（其他插件中同名的命令也会被遮蔽）。
 命令列表取自命令本身的声明，新增别名会自动覆盖。模块卸载时过滤器随之移除。若服务器的日志系统不是 Log4j Core，模块会在启动时
-输出一条警告，这些命令行不会被遮蔽。过滤器无法覆盖的两种情况见上文"已知限制"。
+输出一条警告，这些命令行不会被遮蔽。过滤器无法覆盖的情况见上文"已知限制"。
 
 模块还会把 `/login`、`/l`、`/register`、`/reg`、`/changepassword`、`/changepw`、`/cpw`、
 `/setpassword`、`/setpw`、`/recover`、`/logadmin`、`/loginadmin` 和 `/regs` 登记到框架，框架发往 UltiCloud 的所有内容
 （面板日志流、错误报告、聊天）中，这些命令的参数都会被替换为 `***`。同一份登记也会遮蔽框架自身的
 远程命令回显、拦截／失败行与远程操作审计日志的目标字段，重置命令显示为 `logadmin ***`。
-玩家命令在本地控制台与日志文件中仍使用模块自己的 `******` 遮蔽，玩家执行的 `/regs` 在本地照常可见。命令自身的回复不变（见“已知限制”）。
+玩家命令在本地控制台与日志文件中使用模块自己的 `******` 遮蔽。命令自身的回复不变（见“已知限制”）。
 
 ### 会话保持
 

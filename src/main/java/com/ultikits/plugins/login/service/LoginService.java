@@ -751,7 +751,7 @@ public class LoginService {
      * As {@link #invalidateSession(UUID)}, with control over whether the online-player credential
      * prompt is presented.
      * <p>
-     * {@link #resetPasswordForRecovery(UUID, String)} -- the only caller that passes {@code
+     * {@link #resetPasswordForRecovery(Player, String)} -- the only caller that passes {@code
      * false} -- is followed immediately by the caller ({@code RecoverCommand}) calling {@link
      * #completeLogin(Player)} itself. Presenting the prompt in between would show "log in now"
      * immediately followed by "you are logged in" in text mode, or leave a credential GUI open
@@ -1244,11 +1244,11 @@ public class LoginService {
      * #invalidateSession(UUID)} call presents the credential prompt -- correct for an admin
      * resetting someone else's password, wrong for a player who just recovered their own and is
      * about to be logged straight back in by the caller. Recovery now goes through {@link
-     * #resetPasswordForRecovery(UUID, String)} instead, which shares this method's
+     * #resetPasswordForRecovery(Player, String)} instead, which shares this method's
      * account-update logic but suppresses the prompt.
      */
     public boolean resetPassword(UUID playerUuid, String newPassword) {
-        return resetPasswordInternal(playerUuid, newPassword, true);
+        return resetPasswordInternal(playerUuid, newPassword, null);
     }
 
     /**
@@ -1267,22 +1267,28 @@ public class LoginService {
      * intended caller -- every other credential-changing path (unregister, admin resetPassword,
      * changePassword) keeps presenting the prompt through the public overload above, since none
      * of those callers re-authenticates the player themselves afterward.
+     * <p>
+     * A successful recovery is one login (UltiKits/UltiLogin#100): the same write that stores the new
+     * password also advances the login count and records the address and time, as {@code /login} does.
+     * A recovery whose write fails changes none of them and logs nobody in. No session is remembered.
      *
-     * @param playerUuid the player recovering their account
+     * @param player the online player recovering their account
      * @param newPassword the new password the recovery flow already validated
      * @return true if the reset succeeded
      */
-    boolean resetPasswordForRecovery(UUID playerUuid, String newPassword) {
-        return resetPasswordInternal(playerUuid, newPassword, false);
+    boolean resetPasswordForRecovery(Player player, String newPassword) {
+        return resetPasswordInternal(player.getUniqueId(), newPassword, player);
     }
 
     /**
      * Shared implementation for {@link #resetPassword(UUID, String)} and {@link
-     * #resetPasswordForRecovery(UUID, String)} -- identical account lookup, salt/hash rotation,
-     * and persistence; the only difference between the two public entry points is whether the
-     * resulting invalidation presents the credential prompt.
+     * #resetPasswordForRecovery(Player, String)} -- identical account lookup, salt/hash rotation,
+     * and persistence. A recovery also records its login in the same write, and its invalidation
+     * does not present the credential prompt.
+     *
+     * @param recovering the player this reset logs in, or {@code null} for an administrator's reset
      */
-    private boolean resetPasswordInternal(UUID playerUuid, String newPassword, boolean presentPrompt) {
+    private boolean resetPasswordInternal(UUID playerUuid, String newPassword, Player recovering) {
         AccountData account = getAccount(playerUuid);
         if (account == null) {
             return false;
@@ -1293,13 +1299,18 @@ public class LoginService {
 
         account.setSalt(newSalt);
         account.setPasswordHash(newHash);
+        if (recovering != null) {
+            account.setLastIp(getPlayerIp(recovering));
+            account.setLastLogin(System.currentTimeMillis());
+            account.setLoginCount(account.getLoginCount() + 1);
+        }
         if (!AccountWrites.update(dataOperator, plugin.getLogger(), account,
                 logText("login.log.password_reset_failed"), logText("login.log.account_row_gone"))) {
             return false;
         }
 
         // Only on the success branch -- a failed update must not log the player out.
-        invalidateSession(playerUuid, presentPrompt);
+        invalidateSession(playerUuid, recovering == null);
 
         return true;
     }

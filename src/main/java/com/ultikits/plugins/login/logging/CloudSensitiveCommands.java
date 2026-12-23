@@ -25,7 +25,7 @@ import java.util.TreeSet;
  * <b>Only cloud-bound text is redacted.</b> The framework applies the registry to what it sends to
  * UltiCloud (the panel log stream, error reports and chat); it never changes the local console or
  * the log files. Those stay covered by the module's own {@link PasswordCommandMask}, whose narrower
- * table masks only password-bearing arguments (so {@code /regs} stays readable locally).
+ * table masks only arguments that carry a password, a verification code or an email address.
  * <p>
  * Registration is idempotent, so a module reload is harmless, and lasts until the server restarts:
  * the framework has no unregister. Because the framework matches the command name, not its

@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
 @UltiToolsTest(UltiLogin.class)
-class RuntimeCompatibilityEnableTest {
+class ModuleEnableTest {
     @Autowired private UltiLogin loadedModule;
     @Autowired private LoginService loginService;
 

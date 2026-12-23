@@ -227,8 +227,18 @@ class EmailCommandDispatchTest {
         assertThat(PlainTextComponentSerializer.plainText().serialize(wrongCode))
                 .isEqualTo("Invalid verification code! Remaining attempts: 2");
         assertThat(loginService.isLoggedIn(player.getUniqueId())).isFalse();
+        assertThat(loginService.getAccount(player.getUniqueId()).getLoginCount())
+                .as("no refused recovery counts as a login").isZero();
+        AccountData before = loginService.getAccount(player.getUniqueId());
+        before.setLastLogin(1);
+        before.setLastIp("192.0.2.1");
+        module.getDataOperator(AccountData.class).update(before);
         dispatch(server, "recover " + CODE + " ExampleNew7 ExampleNew7", "login.recover.success");
         assertThat(loginService.isLoggedIn(player.getUniqueId())).isTrue();
+        AccountData recovered = loginService.getAccount(player.getUniqueId());
+        assertThat(recovered.getLoginCount()).as("a successful recovery is one login").isEqualTo(1);
+        assertThat(recovered.getLastLogin()).as("last login").isGreaterThan(1);
+        assertThat(recovered.getLastIp()).as("last login address").isEqualTo(loginService.getPlayerIp(player));
         loginService.invalidateSession(player.getUniqueId());
         assertThat(loginService.login(player, PASSWORD).isSuccess()).isFalse();
         assertThat(loginService.login(player, "ExampleNew7").isSuccess()).isTrue();

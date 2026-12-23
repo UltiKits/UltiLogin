@@ -17,7 +17,6 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -37,9 +36,8 @@ class PasswordCommandMaskTest {
     /**
      * Parameter names that are not secret. A parameter name in neither this list nor {@link
      * PasswordCommandMask#SECRET_PARAMETERS} fails {@link Coverage#everyParameterNameIsClassified}.
-     * {@code arg} is {@code /regs <arg>}: an email address or the email-binding code, neither a password.
      */
-    private static final Set<String> NOT_SECRET = new HashSet<>(Arrays.asList("player", "arg"));
+    private static final Set<String> NOT_SECRET = Set.of("player");
 
     private final PasswordCommandMask mask = PasswordCommandMask.forModuleCommands();
 
@@ -84,6 +82,7 @@ class PasswordCommandMaskTest {
                     "changepassword", "changepw", "cpw",
                     "setpassword", "setpw",
                     "recover",
+                    "regs",
                     "logadmin", "loginadmin");
         }
 
@@ -115,10 +114,10 @@ class PasswordCommandMaskTest {
                     }
                 }
             }
-            // Positive control that the loop ran: six mappings carry a secret (login, register,
-            // changepassword, setpassword, recover <code> <password> <confirm>, logadmin reset <player>
-            // <password>), 12 aliases between them, three label forms each. More aliases only add.
-            assertThat(checked).isGreaterThanOrEqualTo(36);
+            // Positive control that the loop ran: seven mappings carry a secret (login, register,
+            // changepassword, setpassword, recover <code> <password> <confirm>, regs <arg>, logadmin reset
+            // <player> <password>), 13 aliases between them, three label forms each. More aliases only add.
+            assertThat(checked).isGreaterThanOrEqualTo(39);
         }
     }
 
@@ -144,6 +143,10 @@ class PasswordCommandMaskTest {
                 "/setpassword fake-pw-1 fake-pw-1",
                 "/setpw fake-pw-1 fake-pw-1",
                 "/recover 123456 fake-pw-1 fake-pw-1",
+                "/regs 123456",
+                "/regs someone@example.com",
+                "/REGS 123456",
+                "/ultitools:regs 123456",
                 "/login   fake-pw-1   extra"
         })
         @DisplayName("masks every argument of a password command, keeping the label as typed")
@@ -181,8 +184,7 @@ class PasswordCommandMaskTest {
                 "/list",
                 "/lp user Steve info",
                 "/msg Steve hello",
-                "/regs someone@example.com",
-                "/regs 123456",
+                "/regs",
                 "/panel",
                 "/login",
                 "/l",
@@ -253,8 +255,7 @@ class PasswordCommandMaskTest {
         @DisplayName("a mapping without a secret parameter contributes nothing")
         void mappingWithoutSecret() {
             PasswordCommandMask onlyPanel = PasswordCommandMask.fromCommandClasses(
-                    Arrays.<Class<?>>asList(com.ultikits.plugins.login.commands.PanelCommand.class,
-                            com.ultikits.plugins.login.commands.EmailBindCommand.class));
+                    Arrays.<Class<?>>asList(com.ultikits.plugins.login.commands.PanelCommand.class));
             assertThat(onlyPanel.labels()).isEmpty();
         }
     }
