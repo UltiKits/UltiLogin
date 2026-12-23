@@ -651,12 +651,12 @@ class EmailVerificationServiceTest {
             verified.put(playerUuid, "127.0.0.1");
 
             when(loginService.getPlayerIp(player)).thenReturn("127.0.0.1");
-            when(loginService.resetPasswordForRecovery(playerUuid, "newpass123")).thenReturn(true);
+            when(loginService.resetPasswordForRecovery(player, "newpass123")).thenReturn(true);
 
             boolean result = service.resetPasswordAfterRecovery(player, "newpass123");
 
             assertThat(result).isTrue();
-            verify(loginService).resetPasswordForRecovery(playerUuid, "newpass123");
+            verify(loginService).resetPasswordForRecovery(player, "newpass123");
             assertThat(verified).doesNotContainKey(playerUuid);
         }
 
@@ -666,7 +666,7 @@ class EmailVerificationServiceTest {
             boolean result = service.resetPasswordAfterRecovery(player, "newpass123");
 
             assertThat(result).isFalse();
-            verify(loginService, never()).resetPasswordForRecovery(any(UUID.class), anyString());
+            verify(loginService, never()).resetPasswordForRecovery(any(Player.class), anyString());
         }
 
         @Test
@@ -683,7 +683,7 @@ class EmailVerificationServiceTest {
             boolean result = service.resetPasswordAfterRecovery(player, "newpass123");
 
             assertThat(result).isFalse();
-            verify(loginService, never()).resetPasswordForRecovery(any(UUID.class), anyString());
+            verify(loginService, never()).resetPasswordForRecovery(any(Player.class), anyString());
         }
 
         @Test
@@ -696,7 +696,7 @@ class EmailVerificationServiceTest {
             verified.put(playerUuid, "127.0.0.1");
 
             when(loginService.getPlayerIp(player)).thenReturn("127.0.0.1");
-            when(loginService.resetPasswordForRecovery(playerUuid, "newpass123")).thenReturn(false);
+            when(loginService.resetPasswordForRecovery(player, "newpass123")).thenReturn(false);
 
             boolean result = service.resetPasswordAfterRecovery(player, "newpass123");
 

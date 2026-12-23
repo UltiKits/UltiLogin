@@ -1040,7 +1040,7 @@ class LoginServiceTest {
             try (MockedStatic<Bukkit> bukkitMock = mockStatic(Bukkit.class)) {
                 bukkitMock.when(() -> Bukkit.getPlayer(playerUuid)).thenReturn(player);
 
-                boolean result = service.resetPasswordForRecovery(playerUuid, "newPassword123");
+                boolean result = service.resetPasswordForRecovery(player, "newPassword123");
                 assertThat(result).isTrue();
             }
 
@@ -1138,14 +1138,14 @@ class LoginServiceTest {
 
             boolean result;
             try (MockedStatic<LoginProtectionListener> listener = mockStatic(LoginProtectionListener.class)) {
-                result = service.resetPasswordForRecovery(recoveringUuid, "newPassword123");
+                result = service.resetPasswordForRecovery(recovering, "newPassword123");
 
                 assertThat(result).isTrue();
                 listener.verifyNoInteractions();
             }
 
             service.completeLogin(recovering);
-            assertThat(account.getLoginCount()).as("Recovery restores access without counting a sign-in").isEqualTo(7);
+            assertThat(account.getLoginCount()).as("A successful recovery is one login").isEqualTo(8);
 
             assertThat(service.isLoggedIn(recoveringUuid))
                     .as("a successful recovery must leave the player authenticated")

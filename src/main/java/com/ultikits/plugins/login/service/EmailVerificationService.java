@@ -350,7 +350,7 @@ public class EmailVerificationService {
 
         // Reset password without presenting the credential prompt -- the caller
         // (RecoverCommand) logs the player back in itself immediately on success.
-        boolean result = loginService.resetPasswordForRecovery(uuid, newPassword);
+        boolean result = loginService.resetPasswordForRecovery(player, newPassword);
 
         // Clean up
         recoveryVerified.remove(uuid);

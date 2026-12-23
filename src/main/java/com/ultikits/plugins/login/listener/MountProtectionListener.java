@@ -1,7 +1,6 @@
-package com.ultikits.plugins.compat.login;
+package com.ultikits.plugins.login.listener;
 
 import com.ultikits.ultitools.annotations.EventListener;
-import com.ultikits.plugins.login.listener.LoginProtectionListener;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;

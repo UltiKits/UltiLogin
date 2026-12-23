@@ -1,7 +1,6 @@
-package com.ultikits.plugins.compat.login;
+package com.ultikits.plugins.login.listener;
 
 import com.ultikits.ultitools.annotations.EventListener;
-import com.ultikits.plugins.login.listener.LoginProtectionListener;
 import com.ultikits.plugins.login.service.LoginService;
 import io.papermc.paper.event.player.PlayerPickItemEvent;
 import org.bukkit.entity.Player;
