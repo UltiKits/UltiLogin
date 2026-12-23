@@ -1,6 +1,6 @@
 # UltiLogin
 
-[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-7.1.0%2B-blue)](https://github.com/UltiKits/UltiTools-Reborn)
+[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-7.8.0%2B-blue)](https://github.com/UltiKits/UltiTools-Reborn)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 UltiLogin 是 UltiTools 插件系统的登录验证模块，为 Minecraft 服务器提供安全的玩家认证系统。
@@ -453,7 +453,7 @@ UltiLogin 启用期间会在服务器日志（Log4j 根日志器）上挂一个�
 
 ## 依赖
 
-- **UltiTools-API 7.1.0 or later / 7.1.0 或更高版本** (required / 必需).
+- **UltiTools-API 7.8.0 or later / 7.8.0 或更高版本** (required / 必需).
 - Install: put `UltiLogin-<version>.jar` into `plugins/UltiTools/plugins/` and restart the server (`/ul reload` only
   reloads configuration; it does not load a new module jar). 安装：将 JAR 放入 `plugins/UltiTools/plugins/` 并重启服务器
   （`/ul reload` 只重载配置，不会加载新的模块 JAR）。
@@ -472,7 +472,7 @@ UltiLogin 启用期间会在服务器日志（Log4j 根日志器）上挂一个�
 
 ### v3.0.0 (2026-12-07)
 
-- 需要 UltiTools-API 7.1.0 或更高版本（`api-version: 710`）
+- 该版本要求的最低框架为 UltiTools-API 7.1.0（`api-version: 710`）
 - `/panel` 改用 UltiTools-API 的玩家链接接口：不再轮询，结果以事件送达；三种证明、完成结果、重复投递去重、迟到的完成、按原因区分的结束提示
 - 网页创建的账号：提示设置“备用游戏密码”（UltiCloud 连不上时使用，不要与 UltiKits 密码相同）
 - 建链接前先检查同一 IP 注册数上限

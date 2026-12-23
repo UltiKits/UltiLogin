@@ -44,7 +44,7 @@ class ModuleEnableTest {
     @Test
     void acceptedModulePublishesItsOwnService() {
         assertThat(UltiTools.getInstance().getPluginManager().getPluginList()).contains(loadedModule);
-        assertThat(loadedModule.getContext().getBean(LoginService.class)).isSameAs(loginService);
+        assertThat(loadedModule.getBeanRegistry().getBean(LoginService.class)).isSameAs(loginService);
         assertThat(org.bukkit.event.player.PlayerJoinEvent.getHandlerList().getRegisteredListeners())
                 .anyMatch(listener -> listener.getListener() instanceof com.ultikits.plugins.login.listener.LoginProtectionListener);
     }

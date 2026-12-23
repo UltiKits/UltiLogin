@@ -63,7 +63,7 @@ class EmailCommandDispatchTest {
     void connect(ServerMock server) {
         if (mail == null) {
             mail = mock(EmailService.class);
-            module.getContext().registerType(EmailService.class, mail);
+            module.getBeanRegistry().registerType(EmailService.class, mail);
         } else {
             reset(mail);
         }

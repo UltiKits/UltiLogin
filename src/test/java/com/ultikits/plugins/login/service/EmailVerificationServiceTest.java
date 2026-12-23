@@ -54,7 +54,7 @@ class EmailVerificationServiceTest {
 
         SimpleContainer context = new SimpleContainer();
         context.registerType(EmailService.class, emailService);
-        when(UltiLoginTestHelper.getMockPlugin().getContext()).thenReturn(context);
+        when(UltiLoginTestHelper.getMockPlugin().getBeanRegistry()).thenReturn(context);
 
         // Set up DataOperator mock
         when(UltiLoginTestHelper.getMockPlugin().getDataOperator(AccountData.class)).thenReturn(dataOperator);
