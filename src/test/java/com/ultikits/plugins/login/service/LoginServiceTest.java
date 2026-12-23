@@ -3839,6 +3839,25 @@ class LoginServiceTest {
         }
 
         @Test
+        @DisplayName("a recovery returns false, attempts the password and the login record in one write, and logs nobody in")
+        void recovery() throws Exception {
+            account.setLoginCount(7);
+
+            boolean result = service.resetPasswordForRecovery(player, "newPass123");
+
+            assertThat(result).isFalse();
+            ArgumentCaptor<AccountData> written = ArgumentCaptor.forClass(AccountData.class);
+            verify(dataOperator).updateCounted(written.capture());
+            assertThat(written.getValue().getLoginCount()).as("count in the rejected write").isEqualTo(8);
+            assertThat(written.getValue().getPasswordHash()).as("password in the same rejected write")
+                    .isEqualTo(hashPasswordForTest("newPass123", written.getValue().getSalt()));
+            verify(dataOperator, never()).update(any(AccountData.class));
+            assertThat(service.isLoggedIn(playerUuid)).isFalse();
+            assertThat(service.hasValidSession(player)).isFalse();
+            verify(UltiLoginTestHelper.getMockLogger()).error(line("log_password_reset_failed"));
+        }
+
+        @Test
         @DisplayName("a failed password change, random reset and specific reset leave an online, logged-in player logged in")
         void failedPasswordWritesDoNotLogThePlayerOut() throws Exception {
             service.login(player, "password123");
