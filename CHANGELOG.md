@@ -7,6 +7,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [4.0.0] - 2026-12-24
 
+### Upgrade notes
+
+- Before upgrading, stop the server and back up the account database and
+  `plugins/UltiTools/pluginConfig/UltiLogin/`. That folder now also holds `pending-returns/`, the places that players
+  who have not logged in yet are sent back to. Keep it when you move or restore the server. If you go back to 3.0.0,
+  players still waiting there stay at the login spawn.
+- 升级前请停服，并备份账号数据库和 `plugins/UltiTools/pluginConfig/UltiLogin/`。该目录现在还包含 `pending-returns/`，
+  记录尚未登录的玩家要送回的位置，迁移或还原服务器时请一并保留。换回 3.0.0 后，仍在等待的玩家会留在登录出生点。
+- `/logadmin forcelogin` now needs the full name of an online player (upper or lower case does not matter). Change any
+  script or habit that uses a shortened name (#112).
+- `/logadmin forcelogin` 现在需要填写在线玩家的完整名字（不区分大小写）。请修改使用简写的脚本和习惯（#112）。
+
 ### Changed
 
 - The minimum framework version is now UltiTools-API 7.8.0 (`api-version: 780`). An older framework refuses to load
@@ -27,6 +39,20 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A player who quits before logging in, or is still waiting when the server stops, is now returned to where they were
+  after their next login instead of staying at the login spawn (#109).
+- 登录前退出，或停服时仍未登录的玩家，下次登录后会回到原来的位置，不再留在登录出生点（#109）。
+- Logging in no longer moves a player back after an administrator or another plugin teleported them, when the login
+  spawn is disabled (#110).
+- 未启用登录出生点时，登录不再把已被管理员或其他插件传送走的玩家拉回原处（#110）。
+- Both keypads now have a `0` button, so passwords containing zero can be entered (#111). A fast double-click no
+  longer enters an extra digit.
+- 注册和登录的数字键盘都新增 `0` 键，可以输入含 0 的密码（#111）。快速双击不再多输入一位。
+- After a quick reconnect, a keypad or prompt left over from the previous connection no longer opens (#87).
+- 快速重连后，不再弹出上一次连接遗留的键盘或提示（#87）。
+- For plugins: calling `requestPanelLink` on the server thread now fails at once instead of stalling the server for
+  45 seconds (#74).
+- 对其他插件：在服务器主线程调用 `requestPanelLink` 现在会立即失败，不再让服务器停顿 45 秒（#74）。
 - A successful `/recover` now counts as a login: it adds one to the login count and updates the last login time and
   IP address, as `/login` does (#100).
 - 通过 `/recover` 成功找回密码现在算一次登录：登录次数加一，并更新最后登录时间和 IP，与 `/login` 一致（#100）。
@@ -39,10 +65,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Removed
 
 - Remove compatibility code for server versions this release line cannot run on. The mount, pick-item, sign-editor and
-  equipment-swap protections are unchanged. The deprecated class `com.ultikits.plugins.login.util.RuntimeCompatibility`
+  equipment-swap protections are unchanged. The class `com.ultikits.plugins.login.util.RuntimeCompatibility`
   is gone; code that calls it must drop the call (#100).
 - 移除本版本系列无法运行的旧服务端兼容代码。骑乘、选取方块、告示牌编辑和装备交换的登录前防护不变。
-  已弃用的类 `com.ultikits.plugins.login.util.RuntimeCompatibility` 随之移除，调用它的代码需去掉该调用（#100）。
+  类 `com.ultikits.plugins.login.util.RuntimeCompatibility` 随之移除，调用它的代码需去掉该调用（#100）。
 
 ## [3.0.0] - 2026-12-07
 
