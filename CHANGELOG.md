@@ -14,8 +14,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   console or `logs/latest.log` (#100).
 - 服务器本地日志现在显示 `/regs ******`：邮箱地址和验证码不再出现在控制台和 `logs/latest.log` 中（#100）。
 - Remove compatibility code for server versions this release line cannot run on. The mount, pick-item, sign-editor and
-  equipment-swap protections are unchanged (#100).
-- 移除本版本系列无法运行的旧服务端兼容代码。骑乘、选取方块、告示牌编辑和装备交换的登录前防护不变（#100）。
+  equipment-swap protections are unchanged. The deprecated class `com.ultikits.plugins.login.util.RuntimeCompatibility`
+  is gone; code that calls it must drop the call (#100).
+- 移除本版本系列无法运行的旧服务端兼容代码。骑乘、选取方块、告示牌编辑和装备交换的登录前防护不变。
+  已弃用的类 `com.ultikits.plugins.login.util.RuntimeCompatibility` 随之移除，调用它的代码需去掉该调用（#100）。
 
 ## [3.0.0] - 2026-12-07
 
