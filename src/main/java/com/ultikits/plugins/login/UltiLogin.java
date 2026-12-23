@@ -55,7 +55,7 @@ public class UltiLogin extends UltiToolsPlugin {
     }
 
     void activatePlayerLinks() {
-        getContext().getBean(LoginService.class).registerPlayerLinkHandler();
+        getBeanRegistry().getBean(LoginService.class).registerPlayerLinkHandler();
     }
 
     @Override
@@ -98,8 +98,8 @@ public class UltiLogin extends UltiToolsPlugin {
      * Registers this module's argument-taking commands with the framework's sensitive-command
      * registry, so their arguments never reach UltiCloud. Idempotent, so a reload is harmless; the
      * framework has no unregister, so {@link #onUnregister()} has nothing to undo. No guard is
-     * needed: {@code api-version: 631} makes an older framework, which lacks the registry, refuse
-     * this module before it enables.
+     * needed: the {@code api-version} in {@code plugin.yml} makes an older framework refuse this
+     * module before it enables, and every accepted framework has the registry.
      */
     private void registerSensitiveCommands() {
         CloudSensitiveCommands.registerWith(sensitiveCommandRegistry());

@@ -86,7 +86,7 @@ class FrameworkPlayerLinkPortTest {
     }
 
     private void answerCreate(CompletableFuture<CloudPlayerLinks.LinkCreation> answer) {
-        when(transport.create(any(), any(), anyString(), any(), any())).thenReturn(answer);
+        when(transport.create(any(UltiToolsPlugin.class), any(), anyString(), any(), any())).thenReturn(answer);
     }
 
     private LinkCreation createNow(boolean authenticated, boolean accountExists, Set<LinkProof> proofs)
@@ -161,7 +161,7 @@ class FrameworkPlayerLinkPortTest {
     @Test
     @DisplayName("a create call that throws (the framework refusing its arguments) maps to OTHER")
     void throwingCreateMapsToOther() throws Exception {
-        when(transport.create(any(), any(), anyString(), any(), any()))
+        when(transport.create(any(UltiToolsPlugin.class), any(), anyString(), any(), any()))
                 .thenThrow(new IllegalArgumentException("refused"));
 
         LinkCreation creation = createNow(false, true, EnumSet.of(LinkProof.LINKED_WEB_ACCOUNT));
@@ -175,7 +175,7 @@ class FrameworkPlayerLinkPortTest {
         LinkCreation creation = createNow(false, true, Collections.<LinkProof>emptySet());
 
         assertThat(creation.failure()).isEqualTo(LinkFailure.OTHER);
-        verify(transport, never()).create(any(), any(), anyString(), any(), any());
+        verify(transport, never()).create(any(UltiToolsPlugin.class), any(), anyString(), any(), any());
     }
 
     @Test
@@ -257,7 +257,7 @@ class FrameworkPlayerLinkPortTest {
             service.registerPlayerLinkHandler();
 
             verify(transport, times(1)).setHandler(eq(module), any(CloudPlayerLinks.LinkEventHandler.class));
-            verify(transport, never()).removeHandler(any());
+            verify(transport, never()).removeHandler(any(UltiToolsPlugin.class));
 
             service.shutdown();
 
@@ -356,7 +356,7 @@ class FrameworkPlayerLinkPortTest {
     @Test
     @DisplayName("registration fails softly: no framework, or another module owning the handler, answers false")
     void registrationFailsSoftly() {
-        doThrow(new IllegalStateException("owned by another module")).when(transport).setHandler(any(), any());
+        doThrow(new IllegalStateException("owned by another module")).when(transport).setHandler(any(UltiToolsPlugin.class), any());
         assertThat(port.registerHandler(new Recording(CompletionResult.NOT_REQUESTED))).isFalse();
 
         when(framework.getCloudPlayerLinks()).thenReturn(null);
@@ -366,7 +366,7 @@ class FrameworkPlayerLinkPortTest {
         ultiTools.when(UltiTools::getInstance).thenReturn(null);
         assertThat(port.registerHandler(new Recording(CompletionResult.NOT_REQUESTED))).isFalse();
         port.unregisterHandler();
-        verify(transport, never()).removeHandler(any());
+        verify(transport, never()).removeHandler(any(UltiToolsPlugin.class));
     }
 
     @Test
@@ -375,7 +375,7 @@ class FrameworkPlayerLinkPortTest {
         port.unregisterHandler();
         verify(transport).removeHandler(module);
 
-        doThrow(new IllegalStateException("closed")).when(transport).removeHandler(any());
+        doThrow(new IllegalStateException("closed")).when(transport).removeHandler(any(UltiToolsPlugin.class));
         port.unregisterHandler();
         verify(transport, times(2)).removeHandler(module);
     }

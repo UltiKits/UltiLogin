@@ -5,6 +5,23 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Changed
+
+- The minimum framework version is now UltiTools-API 7.8.0 (`api-version: 780`). An older framework refuses to load
+  the module, and players are then not asked to log in: update UltiTools-API before replacing the module JAR.
+- 最低框架版本提高到 UltiTools-API 7.8.0（`api-version: 780`）。更旧的框架会拒绝加载本模块，此时玩家不会被要求登录：
+  请先更新 UltiTools-API，再替换模块 JAR。
+- Existing accounts, passwords and `login.yml` settings are unchanged, and so are the double-quote rules for
+  passwords typed in commands.
+- 已有账号、密码和 `login.yml` 设置不变，命令中输入密码的双引号规则也不变。
+- With SQLite, UltiTools-API 7.8.0 no longer syncs every commit to disk by default. A power loss or operating system
+  crash can lose the last few account changes, such as a password reset. Set `sqlite.synchronous: FULL` in UltiTools'
+  `config.yml` and restart to keep syncing every commit.
+- 使用 SQLite 时，UltiTools-API 7.8.0 默认不再对每次提交都同步落盘。断电或操作系统崩溃可能丢失最后几次账号改动，例如刚重置的密码。
+  如需保持每次提交都落盘，请在 UltiTools 的 `config.yml` 中设置 `sqlite.synchronous: FULL` 并重启。
+
 ## [3.0.0] - 2026-12-07
 
 - Migrate to UltiTools-API 7.1.0. Built-in login messages and keypad titles follow the recipient's language;
