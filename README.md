@@ -462,6 +462,19 @@ UltiLogin 启用期间会在服务器日志（Log4j 根日志器）上挂一个�
   reloads configuration; it does not load a new module jar). 安装：将 JAR 放入 `plugins/UltiTools/plugins/` 并重启服务器
   （`/ul reload` 只重载配置，不会加载新的模块 JAR）。
 
+## 升级到 4.0.0 / Upgrading to 4.0.0
+
+- 先把 UltiTools-API 更新到 7.8.0，再替换模块 JAR。旧框架会拒绝加载本模块，此时玩家不会被要求登录。
+  Update UltiTools-API to 7.8.0 before replacing the module JAR. An older framework refuses to load the module, and
+  players are then not asked to log in.
+- 升级前停服，并备份账号数据库和 `plugins/UltiTools/pluginConfig/UltiLogin/`。其中的 `pending-returns/` 记录尚未登录的玩家
+  要送回的位置，迁移或还原服务器时请一并保留。
+  Stop the server and back up the account database and `plugins/UltiTools/pluginConfig/UltiLogin/` first. Its
+  `pending-returns/` folder holds the places that players who have not logged in yet are sent back to; keep it when you
+  move or restore the server.
+- `/logadmin forcelogin` 需要填写在线玩家的完整名字。
+  `/logadmin forcelogin` needs the full name of an online player.
+
 ## 升级到 3.x / Upgrading to 3.x
 
 - 旧密码以字面双引号开头时，用原命令文本可能无法登录。请由管理员在游戏内执行 `/logadmin reset <player>` 并私下转交新密码。
@@ -473,6 +486,11 @@ UltiLogin 启用期间会在服务器日志（Log4j 根日志器）上挂一个�
   into `plugins/UltiTools/pluginConfig/UltiLogin/messages/<locale>.yml`.
 
 ## 版本历史
+
+### v4.0.0 (2026-12-24)
+
+- 需要 UltiTools-API 7.8.0 或更高版本；完整内容见 [CHANGELOG.md](CHANGELOG.md)。
+  Requires UltiTools-API 7.8.0 or later. See [CHANGELOG.md](CHANGELOG.md) for everything in this version.
 
 ### v3.0.0 (2026-12-07)
 
