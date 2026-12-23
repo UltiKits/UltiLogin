@@ -327,6 +327,10 @@ registration limit!" and is not logged in.
 | `failed_attempts` | INT | 失败次数 |
 | `last_failed_time` | BIGINT | 最后失败时间 |
 
+存储失败日志会给出 ULTI 码、SQLState 和驱动错误码，请按这些码查找原因。
+
+Storage failure logs give the ULTI code, the SQLState and the driver's error code: look up these codes to find the cause.
+
 ## 登录模式说明
 
 ### 命令模式（默认）

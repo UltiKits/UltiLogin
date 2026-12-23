@@ -22,8 +22,8 @@ import java.util.function.Supplier;
  * 账号行的唯一写入方式：存储的行已不存在时（例如共用数据库的另一台服务器恰好在读写之间删除了账号），
  * 写入落空；这里把落空当作失败处理，而不是当作已写成功。
  * <p>
- * Any storage failure leaves here as one {@link DataAccessException} that names the operation, the error types and
- * their codes. It has no cause: the message of a storage library's exception is free text and is not repeated.
+ * Every storage failure leaves here as one {@link DataAccessException} in a fixed report format: the operation, the
+ * error types and their codes.
  */
 final class AccountWrites {
 
