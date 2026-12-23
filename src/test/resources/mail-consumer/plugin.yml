@@ -1,0 +1,6 @@
+name: AMailConsumer
+version: '1'
+main: com.example.mailconsumer.MailConsumer
+authors: [Example]
+api-version: 700
+source-language: en

@@ -25,6 +25,7 @@ class ModuleEnableTest {
         UltiLogin module = spy(loadedModule);
         doNothing().when(module).activatePlayerLinks();
         doReturn(null).when(module).sensitiveCommandRegistry();
+        doNothing().when(module).publishPlayerEmails();
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class);
              MockedStatic<PasswordLogFilterInstaller> filters = mockStatic(PasswordLogFilterInstaller.class)) {
             bukkit.when(Bukkit::getLogger).thenReturn(Logger.getGlobal());

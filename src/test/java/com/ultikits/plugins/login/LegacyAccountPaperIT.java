@@ -66,7 +66,7 @@ class LegacyAccountPaperIT {
     private static final String BLOCKED_CHAT = "migration-chat-blocked";
     private static final String DELIVERED_CHAT = "migration-chat-delivered";
     private static final String VIEWER = "MigrationViewer";
-    private static final Map<String, String> LEGACY_ROW = Map.ofEntries(
+    static final Map<String, String> LEGACY_ROW = Map.ofEntries(
             Map.entry("Id", "96c50c65-e5cf-4b1e-a24b-ca9d30c10938"),
             Map.entry("PlayerUuid", "2bda0049-361f-3b4d-b1b6-f0ca8ea55afb"),
             Map.entry("PlayerName", "LegacyFixture"),
@@ -129,7 +129,7 @@ class LegacyAccountPaperIT {
         }
     }
 
-    private static int loopbackPort() throws IOException {
+    static int loopbackPort() throws IOException {
         String port = System.getenv("ULTILOGIN_PAPER_PORT");
         if (port != null) {
             return Integer.parseInt(port);
@@ -139,7 +139,7 @@ class LegacyAccountPaperIT {
         }
     }
 
-    private static void stage(Path directory, int port) throws Exception {
+    static void stage(Path directory, int port) throws Exception {
         Path plugins = Files.createDirectory(directory.resolve("plugins"));
         Path framework = plugins.resolve("UltiTools");
         Path moduleDirectory = Files.createDirectories(framework.resolve("plugins"));
@@ -207,7 +207,7 @@ class LegacyAccountPaperIT {
         return stream;
     }
 
-    private static void addResource(JarOutputStream jar, String resource, String entry) throws IOException {
+    static void addResource(JarOutputStream jar, String resource, String entry) throws IOException {
         jar.putNextEntry(new JarEntry(entry));
         try (InputStream input = resource(resource)) {
             input.transferTo(jar);
@@ -215,19 +215,19 @@ class LegacyAccountPaperIT {
         jar.closeEntry();
     }
 
-    private static final class PaperProcess implements AutoCloseable {
+    static final class PaperProcess implements AutoCloseable {
         private final Path logFile;
         private final Process process;
 
-        private PaperProcess(Path directory) throws IOException {
+        PaperProcess(Path directory) throws IOException {
             logFile = directory.resolve("console.log");
             String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
             process = new ProcessBuilder(java, "-XX:ActiveProcessorCount=4", "-Xmx1200m", "-jar", "paper.jar", "--nogui")
                     .directory(directory.toFile()).redirectErrorStream(true).redirectOutput(logFile.toFile()).start();
-            System.out.println("Starting the legacy account chat probe; Paper console: " + logFile);
+            System.out.println("Starting Paper; console: " + logFile);
         }
 
-        private String log() {
+        String log() {
             try {
                 return Files.readString(logFile);
             } catch (IOException exception) {
@@ -248,7 +248,7 @@ class LegacyAccountPaperIT {
                     && trace.contains("CHAT modern " + message + " cancelled=" + cancelled);
         }
 
-        private void await(String label, BooleanSupplier result, long seconds, PlayerConnection... players)
+        void await(String label, BooleanSupplier result, long seconds, PlayerConnection... players)
                 throws InterruptedException {
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
             do {
@@ -275,7 +275,7 @@ class LegacyAccountPaperIT {
         }
     }
 
-    private static final class PlayerConnection extends SessionAdapter implements AutoCloseable {
+    static final class PlayerConnection extends SessionAdapter implements AutoCloseable {
         private final ClientNetworkSession session;
         private final List<String> messages = new CopyOnWriteArrayList<>();
         private final List<String> errors = new CopyOnWriteArrayList<>();

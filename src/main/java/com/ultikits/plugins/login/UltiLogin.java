@@ -1,11 +1,13 @@
 package com.ultikits.plugins.login;
 
+import com.ultikits.plugins.login.api.PlayerEmails;
 import com.ultikits.plugins.login.config.LoginConfig;
 import com.ultikits.plugins.login.config.RemovedConfigKeys;
 import com.ultikits.plugins.login.logging.CloudSensitiveCommands;
 import com.ultikits.plugins.login.logging.PasswordCommandMask;
 import com.ultikits.plugins.login.logging.PasswordLogFilterInstaller;
 import com.ultikits.plugins.login.util.LoginText;
+import com.ultikits.plugins.login.service.AccountPlayerEmails;
 import com.ultikits.plugins.login.service.LoginService;
 import com.ultikits.ultitools.UltiTools;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
@@ -14,6 +16,8 @@ import com.ultikits.ultitools.annotations.UltiToolsModule;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.websocket.SensitiveCommandRegistry;
+import org.bukkit.Bukkit;
+import org.bukkit.plugin.ServicePriority;
 
 import java.io.File;
 
@@ -40,6 +44,10 @@ import java.io.File;
  * registry, so their arguments are redacted in everything the framework sends to UltiCloud
  * ({@link CloudSensitiveCommands}).
  * </p>
+ * <p>
+ * While it is loaded the module offers {@link PlayerEmails} to other server-side code through
+ * Bukkit's services manager (UltiKits/UltiLogin#101).
+ * </p>
  *
  * @author wisdomme
  * @version 1.0.0
@@ -49,6 +57,8 @@ public class UltiLogin extends UltiToolsPlugin {
 
     @Autowired
     private Messages messages;
+
+    private PlayerEmails publishedEmails;
 
     private String logText(String key, Arg... args) {
         return LoginText.serverPlain(messages, key, args);
@@ -68,6 +78,8 @@ public class UltiLogin extends UltiToolsPlugin {
         // them about any key this version no longer reads (UltiKits/UltiLogin#23).
         warnAboutRemovedConfigKeys();
         warnAboutUnusableLockoutType();
+        // Last, so an enable that fails above leaves no service behind.
+        publishPlayerEmails();
         return true;
     }
 
@@ -83,14 +95,33 @@ public class UltiLogin extends UltiToolsPlugin {
     }
 
     /**
-     * Removes the password log filter, so a disabled module leaves no filter behind and the next
-     * enable installs exactly one again. Runs before the framework unregisters this module's commands.
+     * Withdraws {@link PlayerEmails} and removes the password log filter, so a disabled module leaves
+     * neither behind and the next enable installs exactly one of each again. Runs before the framework
+     * unregisters this module's commands.
      */
     @Override
     protected void onUnregister() {
+        withdrawPlayerEmails();
         String problem = PasswordLogFilterInstaller.uninstall();
         if (problem != null) {
             getLogger().warn(logText("login.log.password_filter_removal_failed", Arg.string("reason", problem)));
+        }
+    }
+
+    /**
+     * Offers {@link PlayerEmails} through Bukkit's services manager, the one lookup that crosses module
+     * containers. The framework plugin owns the registration, because a module is not a Bukkit plugin.
+     */
+    void publishPlayerEmails() {
+        publishedEmails = getContext().getBean(AccountPlayerEmails.class);
+        Bukkit.getServicesManager().register(PlayerEmails.class, publishedEmails,
+                Bukkit.getPluginManager().getPlugin("UltiTools"), ServicePriority.Normal);
+    }
+
+    void withdrawPlayerEmails() {
+        if (publishedEmails != null) {
+            Bukkit.getServicesManager().unregister(PlayerEmails.class, publishedEmails);
+            publishedEmails = null;
         }
     }
 

@@ -1391,7 +1391,8 @@ public class LoginService {
         return accounts.isEmpty() ? null : selectCanonicalAccount(accounts);
     }
 
-    private AccountData selectCanonicalAccount(List<AccountData> accounts) {
+    /** The row every lookup uses when a player has more than one: the lowest id. */
+    static AccountData selectCanonicalAccount(List<AccountData> accounts) {
         return accounts.stream()
             .min(Comparator.comparing(AccountData::getId, Comparator.nullsLast(String::compareTo)))
             .orElse(accounts.get(0));

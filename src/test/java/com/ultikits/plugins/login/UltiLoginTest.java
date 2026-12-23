@@ -1,5 +1,6 @@
 package com.ultikits.plugins.login;
 
+import com.ultikits.plugins.login.api.PlayerEmails;
 import com.ultikits.plugins.login.logging.PasswordLogFilterInstaller;
 import com.ultikits.ultitools.UltiTools;
 import com.ultikits.ultitools.annotations.Autowired;
@@ -13,6 +14,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockito.ArgumentCaptor;
 
 import java.io.File;
@@ -30,6 +32,7 @@ import static org.mockito.Mockito.*;
 @DisplayName("UltiLogin Main Class Tests")
 class UltiLoginTest {
     @Autowired private Messages messages;
+    @Autowired private UltiLogin module;
 
     private UltiLogin hookFixture() {
         UltiLogin fixture = mock(UltiLogin.class);
@@ -63,6 +66,18 @@ class UltiLoginTest {
         assertThat(result).isTrue();
         verify(logger).info(PlainTextComponentSerializer.plainText()
                 .serialize(messages.render(messages.key("login.auth.login_enabled"), Audience.empty())));
+    }
+
+    @Test
+    @DisplayName("publishes the email lookup on enable and withdraws it on unload (UltiKits/UltiLogin#101)")
+    void emailLookupFollowsTheModuleLifecycle(ServerMock server) {
+        assertThat(server.getServicesManager().load(PlayerEmails.class)).isNotNull();
+        module.onUnregister();
+        assertThat(server.getServicesManager().load(PlayerEmails.class)).isNull();
+        module.registerSelf();
+        assertThat(server.getServicesManager().getRegistrations(PlayerEmails.class)).hasSize(1);
+        module.onReload();
+        assertThat(server.getServicesManager().getRegistrations(PlayerEmails.class)).hasSize(1);
     }
 
     /**
