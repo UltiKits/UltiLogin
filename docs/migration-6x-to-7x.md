@@ -1,20 +1,20 @@
-# UltiLogin 6.x API to 7.1 migration
+# UltiLogin 6.x to 7.x API migration
 
 ## Before upgrading
 
-Use UltiTools-API 7.1.0, Paper 26.3 and Java 25 for this upgrade. Stop the server and back up the
+Use UltiTools-API 7.8.0 or later, Paper 26.3 and Java 25 for this upgrade. Stop the server and back up the
 UltiLogin configuration and account database before replacing the module. Keep the backup outside
 the live server directory. UltiLogin still uses the existing account fields and password hashes;
 do not reset passwords that still work. For a rollback, restore the pre-upgrade backup rather
 than relying on a 6.x framework to read account and configuration data written by 7.x.
 
-升级需要 UltiTools-API 7.1.0、Paper 26.3 和 Java 25。停服后备份 UltiLogin 配置和账号数据库，
+升级需要 UltiTools-API 7.8.0 或更高版本、Paper 26.3 和 Java 25。停服后备份 UltiLogin 配置和账号数据库，
 并将备份保存在运行目录之外，再替换模块。账号字段和密码摘要保持不变；正常使用的密码不需要重置。
 如需回退，请还原升级前的备份，不要让 6.x 框架读取 7.x 写出的账号和配置数据。
 
 ## Passwords with double quotes
 
-UltiLogin now uses UltiTools-API 7.1.0's default command parser. A double quote at the start of an
+UltiLogin now uses the default command parser of UltiTools-API 7.x. A double quote at the start of an
 argument introduces a quoted value: `/login "ExamplePass"` passes `ExamplePass`, not `"ExamplePass"`.
 An unclosed quote is rejected without running the command. The same rules apply to new registrations
 and password changes.

@@ -73,10 +73,10 @@ public class EmailVerificationService {
             // ContextHolder: nothing in production ever calls ContextHolder.setContext(...), so
             // that lookup always resolved against an uninitialised holder (framework issue #390),
             // and the class was since deleted outright, making the old call a compile error.
-            // plugin.getContext() returns this module's own child SimpleContainer, whose lookup
+            // plugin.getBeanRegistry() exposes this module's own child container, whose lookup
             // falls through to the shared core container when the module itself has not
             // registered the bean -- exactly where EmailService's default implementation lives.
-            emailService = plugin.getContext().getBean(EmailService.class);
+            emailService = plugin.getBeanRegistry().getBean(EmailService.class);
         }
         return emailService;
     }
