@@ -136,10 +136,10 @@ public class EmailVerificationService {
             return new BindResult(false, "login.email.domain_blocked");
         }
         String emailLower = email.toLowerCase();
-        List<AccountData> existingAccounts = dataOperator.query()
+        List<AccountData> existingAccounts = AccountWrites.run("read", () -> dataOperator.query()
                 .where("email").eq(emailLower)
                 .and("email_verified").eq(true)
-                .list();
+                .list());
         if (existingAccounts.size() >= emailConfig.getMaxAccountsPerEmail()) {
             return new BindResult(false, "login.email.max_accounts",
                     Arg.number("max", emailConfig.getMaxAccountsPerEmail()));
