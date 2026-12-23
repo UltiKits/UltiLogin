@@ -5,6 +5,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+- A successful `/recover` now counts as a login: it adds one to the login count and updates the last login time and
+  IP address, as `/login` does (#100).
+- 通过 `/recover` 成功找回密码现在算一次登录：登录次数加一，并更新最后登录时间和 IP，与 `/login` 一致（#100）。
+- The local server log now shows `/regs ******`: the email address and verification code no longer appear in the
+  console or `logs/latest.log` (#100).
+- 服务器本地日志现在显示 `/regs ******`：邮箱地址和验证码不再出现在控制台和 `logs/latest.log` 中（#100）。
+- Remove compatibility code for server versions this release line cannot run on. The mount, pick-item, sign-editor and
+  equipment-swap protections are unchanged (#100).
+- 移除本版本系列无法运行的旧服务端兼容代码。骑乘、选取方块、告示牌编辑和装备交换的登录前防护不变（#100）。
+
 ## [3.0.0] - 2026-12-07
 
 - Migrate to UltiTools-API 7.1.0. Built-in login messages and keypad titles follow the recipient's language;
