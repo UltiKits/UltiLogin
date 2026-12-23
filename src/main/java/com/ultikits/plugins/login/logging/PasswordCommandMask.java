@@ -23,7 +23,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Decides which player command lines carry a password, and masks their arguments.
+ * Decides which player command lines carry a password or an email verification code, and masks their arguments.
  * <p>
  * Paper logs every player command as {@code <player> issued server command: /<label> <args>}, so
  * without a mask {@code /login <password>} reaches the console, {@code logs/latest.log} and, through
@@ -71,11 +71,13 @@ public final class PasswordCommandMask {
 
     /**
      * {@code @CmdMapping} parameter names whose value is a secret, compared case-insensitively.
+     * {@code arg} is {@code /regs <arg>}, which carries either an email address or a verification code
+     * (UltiKits/UltiLogin#100); both are masked, because the command line alone cannot always tell them apart.
      * {@code PasswordCommandMaskTest} requires every parameter name used by a module command to be
      * either in this set or in its own explicit list of names that are not secret.
      */
     public static final Set<String> SECRET_PARAMETERS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-            "password", "confirm", "oldpassword", "newpassword", "code")));
+            "password", "confirm", "oldpassword", "newpassword", "code", "arg")));
 
     /** Lower-case label to the literal sub-command prefixes (lower case) after which arguments are secret. */
     private final Map<String, List<List<String>>> prefixesByLabel;

@@ -16,6 +16,7 @@ class CredentialRedactionDispatchTest {
         String password = "\"Synthetic Password\"";
         String reset = "/UltiTools:loginadmin reset Fixture " + password;
         String login = "/l " + password;
+        String code = "/regs 345678";
         String control = "/list";
         String prefix = "Fixture issued server command: ";
         var registry = UltiTools.getInstance().getSensitiveCommandRegistry();
@@ -37,9 +38,10 @@ class CredentialRedactionDispatchTest {
             var logger = LogManager.getLogger("net.minecraft.server.network.ServerGamePacketListenerImpl");
             logger.info("{} issued server command: {}", "Fixture", reset);
             logger.info("{} issued server command: {}", "Fixture", login);
+            logger.info("{} issued server command: {}", "Fixture", code);
             logger.info("{} issued server command: {}", "Fixture", control);
             assertThat(appender.messages()).containsExactly(prefix + "/UltiTools:loginadmin reset ******",
-                    prefix + "/l ******", prefix + control);
+                    prefix + "/l ******", prefix + "/regs ******", prefix + control);
         } finally {
             root.removeAppender(appender.getName());
             root.setLevel(previousLevel);

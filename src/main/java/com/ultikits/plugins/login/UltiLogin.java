@@ -44,7 +44,7 @@ import java.io.File;
  * @author wisdomme
  * @version 1.0.0
  */
-@UltiToolsModule(scanBasePackages = {"com.ultikits.plugins.login", "com.ultikits.plugins.compat.login"})
+@UltiToolsModule(scanBasePackages = {"com.ultikits.plugins.login"})
 public class UltiLogin extends UltiToolsPlugin {
 
     @Autowired

@@ -22,6 +22,25 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 使用 SQLite 时，UltiTools-API 7.8.0 默认不再对每次提交都同步落盘。断电或操作系统崩溃可能丢失最后几次账号改动，例如刚重置的密码。
   如需保持每次提交都落盘，请在 UltiTools 的 `config.yml` 中设置 `sqlite.synchronous: FULL` 并重启。
 
+### Fixed
+
+- A successful `/recover` now counts as a login: it adds one to the login count and updates the last login time and
+  IP address, as `/login` does (#100).
+- 通过 `/recover` 成功找回密码现在算一次登录：登录次数加一，并更新最后登录时间和 IP，与 `/login` 一致（#100）。
+- The logged command line of `/regs` now reads `/regs ******`, so the console and `logs/latest.log` no longer show the
+  email address or verification code typed there. The framework still logs the recipient's address when it sends the
+  message; see "Known limitations" in the README (#100).
+- `/regs` 的命令行在控制台和 `logs/latest.log` 中现在记录为 `/regs ******`，不再显示玩家在命令里输入的邮箱地址或验证码。
+  框架发送邮件时仍会记录收件地址，见 README“已知限制”（#100）。
+
+### Removed
+
+- Remove compatibility code for server versions this release line cannot run on. The mount, pick-item, sign-editor and
+  equipment-swap protections are unchanged. The deprecated class `com.ultikits.plugins.login.util.RuntimeCompatibility`
+  is gone; code that calls it must drop the call (#100).
+- 移除本版本系列无法运行的旧服务端兼容代码。骑乘、选取方块、告示牌编辑和装备交换的登录前防护不变。
+  已弃用的类 `com.ultikits.plugins.login.util.RuntimeCompatibility` 随之移除，调用它的代码需去掉该调用（#100）。
+
 ## [3.0.0] - 2026-12-07
 
 - Migrate to UltiTools-API 7.1.0. Built-in login messages and keypad titles follow the recipient's language;

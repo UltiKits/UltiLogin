@@ -1040,7 +1040,7 @@ class LoginServiceTest {
             try (MockedStatic<Bukkit> bukkitMock = mockStatic(Bukkit.class)) {
                 bukkitMock.when(() -> Bukkit.getPlayer(playerUuid)).thenReturn(player);
 
-                boolean result = service.resetPasswordForRecovery(playerUuid, "newPassword123");
+                boolean result = service.resetPasswordForRecovery(player, "newPassword123");
                 assertThat(result).isTrue();
             }
 
@@ -1138,14 +1138,14 @@ class LoginServiceTest {
 
             boolean result;
             try (MockedStatic<LoginProtectionListener> listener = mockStatic(LoginProtectionListener.class)) {
-                result = service.resetPasswordForRecovery(recoveringUuid, "newPassword123");
+                result = service.resetPasswordForRecovery(recovering, "newPassword123");
 
                 assertThat(result).isTrue();
                 listener.verifyNoInteractions();
             }
 
             service.completeLogin(recovering);
-            assertThat(account.getLoginCount()).as("Recovery restores access without counting a sign-in").isEqualTo(7);
+            assertThat(account.getLoginCount()).as("A successful recovery is one login").isEqualTo(8);
 
             assertThat(service.isLoggedIn(recoveringUuid))
                     .as("a successful recovery must leave the player authenticated")
@@ -3835,6 +3835,25 @@ class LoginServiceTest {
             boolean result = service.resetPassword(playerUuid, "newPass123");
 
             assertThat(result).isFalse();
+            verify(UltiLoginTestHelper.getMockLogger()).error(line("log_password_reset_failed"));
+        }
+
+        @Test
+        @DisplayName("a recovery returns false, attempts the password and the login record in one write, and logs nobody in")
+        void recovery() throws Exception {
+            account.setLoginCount(7);
+
+            boolean result = service.resetPasswordForRecovery(player, "newPass123");
+
+            assertThat(result).isFalse();
+            ArgumentCaptor<AccountData> written = ArgumentCaptor.forClass(AccountData.class);
+            verify(dataOperator).updateCounted(written.capture());
+            assertThat(written.getValue().getLoginCount()).as("count in the rejected write").isEqualTo(8);
+            assertThat(written.getValue().getPasswordHash()).as("password in the same rejected write")
+                    .isEqualTo(hashPasswordForTest("newPass123", written.getValue().getSalt()));
+            verify(dataOperator, never()).update(any(AccountData.class));
+            assertThat(service.isLoggedIn(playerUuid)).isFalse();
+            assertThat(service.hasValidSession(player)).isFalse();
             verify(UltiLoginTestHelper.getMockLogger()).error(line("log_password_reset_failed"));
         }
 
