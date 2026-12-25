@@ -5,7 +5,22 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-## [Unreleased]
+## [4.0.1] - 2026-12-25
+
+UltiLogin 4.0.1 requires UltiTools-API 7.8.0 or later. When updating from a version before 4.0.0, first read each of
+these changelog sections that is newer than your version, in this order:
+
+1. [2.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.1/CHANGELOG.md#200---2026-10-21)
+2. [2.1.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.1/CHANGELOG.md#210---2026-11-09)
+3. [3.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.1/CHANGELOG.md#300---2026-12-07)
+4. [4.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.1/CHANGELOG.md#400---2026-12-24)
+
+UltiLogin 4.0.1 需要 UltiTools-API 7.8.0 或更高版本。从 4.0.0 以前的版本升级时，请先按顺序阅读下列更新日志中比你当前版本新的各节：
+
+1. [2.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.1/CHANGELOG.md#200---2026-10-21)
+2. [2.1.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.1/CHANGELOG.md#210---2026-11-09)
+3. [3.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.1/CHANGELOG.md#300---2026-12-07)
+4. [4.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.1/CHANGELOG.md#400---2026-12-24)
 
 ### Changed
 
