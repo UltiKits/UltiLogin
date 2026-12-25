@@ -508,6 +508,12 @@ UltiLogin 启用期间会在服务器日志（Log4j 根日志器）上挂一个�
 
 ## 版本历史
 
+### v4.0.1 (2026-12-25)
+
+- 修复与改进，最低框架版本不变；完整内容见 [CHANGELOG.md](CHANGELOG.md)。
+  Fixes and improvements; the minimum framework version is unchanged. See [CHANGELOG.md](CHANGELOG.md) for everything
+  in this version.
+
 ### v4.0.0 (2026-12-24)
 
 - 需要 UltiTools-API 7.8.0 或更高版本；完整内容见 [CHANGELOG.md](CHANGELOG.md)。
