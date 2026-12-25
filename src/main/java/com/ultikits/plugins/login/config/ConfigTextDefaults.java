@@ -72,7 +72,7 @@ public enum ConfigTextDefaults {
     }
 
     /** Whether {@code value} is a text this module ships, which players see in their own language. */
-    static boolean isShipped(Object value) {
+    public static boolean isShipped(Object value) {
         return Arrays.stream(values()).anyMatch(text -> text.legacyDefaults.contains(value));
     }
 

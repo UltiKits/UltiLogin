@@ -28,6 +28,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
@@ -259,19 +261,64 @@ class KeypadExitTest {
         assertThat(keypadOpen()).isTrue();
     }
 
-    @Test
-    @DisplayName("when the server does not allow /login before login, Exit does not strand the player without the keypad")
-    void loginCommandNotAllowed() {
+    @ParameterizedTest
+    @ValueSource(strings = {"panel", "l"})
+    @DisplayName("while /login is not allowed before login, nothing on screen names it and Exit does not keep the keypad away")
+    void loginCommandNotAllowed(String allowed) {
         List<String> shipped = config.getAllowedCommands();
+        String prompt = config.getLoginPromptGui();
         try {
-            config.setAllowedCommands(List.of("panel"));
-            openAndExit();
+            config.setAllowedCommands(List.of(allowed));
+            rejoin();
+            assertThat(lines()).containsExactly("Please enter your password in the popup");
+            advance(20);
+            assertThat(exitLore()).containsExactly("Note: you still need to log in to play");
+            for (int digit = 0; digit < 4; digit++) {
+                click(10);
+            }
+            advance(5);
+            assertThat(lines()).containsExactly("Wrong password! Remaining attempts: 4");
+
+            click(EXIT);
+            advance(1);
+            assertThat(keypadOpen()).isFalse();
             advance(10);
             assertThat(keypadOpen()).isTrue();
-            config.setAllowedCommands(List.of("L"));
-            click(EXIT);
+            assertThat(lines()).isEmpty();
+
+            config.setLoginPromptGui("&bOwn text");
+            rejoin();
+            assertThat(lines()).containsExactly("Own text");
+
+            config.setAllowedCommands(List.of("LOGIN"));
+            openAndExit();
             advance(20);
             assertThat(keypadOpen()).isFalse();
+            assertThat(lines()).containsExactly(LOGIN_PROMPT);
+        } finally {
+            config.setLoginPromptGui(prompt);
+            config.setAllowedCommands(shipped);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"panel", "l"})
+    @DisplayName("when /login stops being allowed after Exit, the refused command brings the keypad back")
+    void loginCommandRemovedAfterExit(String allowed) {
+        List<String> shipped = config.getAllowedCommands();
+        try {
+            openAndExit();
+            drain();
+            config.setAllowedCommands(List.of(allowed));
+
+            command("login " + PASSWORD);
+
+            assertThat(service.isLoggedIn(player.getUniqueId())).isFalse();
+            assertThat(lines()).isEmpty();
+            assertThat(keypadOpen()).isTrue();
+            player.closeInventory();
+            advance(10);
+            assertThat(keypadOpen()).isTrue();
         } finally {
             config.setAllowedCommands(shipped);
         }

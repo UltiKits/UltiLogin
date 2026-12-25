@@ -23,10 +23,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `/login <password>`. The chat prompt, the Exit button and the reply to a wrong try say so. After Exit the keypad stays
   closed until the player joins again or their password is reset, instead of coming back after half a second; the player
   is still not logged in and is still kicked when the login timeout ends. Closing the keypad with Esc still brings it
-  back (#134).
+  back, and so does Exit when `allowed-commands` does not contain `login` (#134).
 - GUI 模式下，登录键盘会告诉密码无法用键盘输入的玩家该怎么做：点退出，再输入 `/login <密码>`。聊天提示、退出按钮和输错后的
   提示都会写明。点退出后键盘不再于半秒后重新弹出，直到玩家重新进服或密码被重置；玩家仍未登录，登录超时后仍会被踢出。
-  按 Esc 关闭键盘时，仍会重新弹出（#134）。
+  按 Esc 关闭键盘时，仍会重新弹出；`allowed-commands` 中没有 `login` 时，点退出也会重新弹出（#134）。
 - The default binding reward in a newly generated `email.yml` is now `eco give %player% 500`, the command of the
   UltiEconomy module. **Existing servers are not changed**: if your `email.yml` still has `givemoney %player% 500` and no
   plugin on your server provides `givemoney`, edit that line yourself, then run `/ul reload UltiLogin` (#132).

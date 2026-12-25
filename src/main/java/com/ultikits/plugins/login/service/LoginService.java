@@ -1053,20 +1053,24 @@ public class LoginService {
      * {@code /login <password>} (UltiKits/UltiLogin#134). It ends when the player leaves or joins, or when their
      * credentials change. Every other rule for a player who has not logged in stays as it is.
      * <p>
-     * Does nothing when {@code allowed-commands} lets nobody run {@code /login} before logging in: without the keypad
-     * such a player would have no way to log in.
+     * It holds only while {@link #isLoginCommandAllowed()}: otherwise the player would have no way to log in.
      *
      * @param playerUuid the player who clicked Exit
      */
     public void dismissLoginKeypad(UUID playerUuid) {
-        if (isCommandAllowed("login") || isCommandAllowed("l")) {
+        if (isLoginCommandAllowed()) {
             dismissedLoginKeypads.add(playerUuid);
         }
     }
 
-    /** Whether {@link #dismissLoginKeypad(UUID)} is in effect for the player. */
+    /** Whether {@link #dismissLoginKeypad(UUID)} is in effect for the player, by the settings in use now. */
     public boolean isLoginKeypadDismissed(UUID playerUuid) {
-        return dismissedLoginKeypads.contains(playerUuid);
+        return dismissedLoginKeypads.contains(playerUuid) && isLoginCommandAllowed();
+    }
+
+    /** Whether {@code /login}, the command the keypad's texts name, can be run before logging in. */
+    public boolean isLoginCommandAllowed() {
+        return isCommandAllowed("login");
     }
 
     /**
@@ -1138,9 +1142,7 @@ public class LoginService {
                 // on every join is the maintainer's answer to DECISIONS question 1).
                 message = text(player, "login.auth.login_no_game_password_backup");
             } else {
-                message = config.isGuiModeEnabled()
-                    ? text(player, ConfigTextDefaults.LOGIN_PROMPT_GUI, Arg.number("length", config.getGuiPasswordLength()))
-                    : text(player, ConfigTextDefaults.LOGIN_PROMPT);
+                message = config.isGuiModeEnabled() ? keypadPrompt(player) : text(player, ConfigTextDefaults.LOGIN_PROMPT);
             }
             player.sendMessage(message);
         } else {
@@ -1150,6 +1152,14 @@ public class LoginService {
         }
     }
     
+    /** The chat prompt that goes with the login keypad. The built-in one names /login only while it is allowed. */
+    private Component keypadPrompt(Player player) {
+        if (!isLoginCommandAllowed() && ConfigTextDefaults.isShipped(config.getLoginPromptGui())) {
+            return text(player, "login.auth.login_prompt_gui_keypad_only");
+        }
+        return text(player, ConfigTextDefaults.LOGIN_PROMPT_GUI, Arg.number("length", config.getGuiPasswordLength()));
+    }
+
     /**
      * Handle player quit.
      */

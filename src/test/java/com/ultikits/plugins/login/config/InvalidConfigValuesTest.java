@@ -171,7 +171,7 @@ class InvalidConfigValuesTest {
 
         assertThatThrownBy(module::reloadSelf).isInstanceOf(ConfigurationException.class)
                 .hasMessage("config/login.yml has values this module cannot use (login-timeout: 5, messages.login-success: \"\")."
-                        + " Nothing was changed: the settings that were in use stay in use. Correct the file and reload again."
+                        + " The settings of this file were not changed: the ones that were in use stay in use. Correct the file and reload again."
                         + " If the server restarts before that, the module uses the built-in default for each of these keys.");
 
         assertThat(config.getLoginTimeout()).isEqualTo(90);

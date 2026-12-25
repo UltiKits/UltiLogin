@@ -440,7 +440,8 @@ Storage failure logs give the ULTI code, the SQLState and the driver's error cod
 “退出”按钮的说明，以及每次输错后的提示都会写明：密码不是 N 位数字的，请点退出，再输入 `/login <密码>`（N 为 `gui-mode.password-length`）。
 点退出后，本次连接内键盘不再弹出，直到玩家重新进服，或管理员重置了密码。期间玩家仍未登录：移动、聊天、未放行的命令仍被限制，
 登录倒计时照常计算；此时发言或执行未放行的命令，收到的是 `/login` 文字提示。
-`allowed-commands` 中必须保留 `login` 或 `l`：两个都删掉时玩家无法用命令登录，因此点退出后键盘仍会重新弹出。
+`allowed-commands` 中请保留 `login`：删掉后玩家在登录前不能执行 `/login`，因此内置提示不再提到它，点退出后键盘仍会重新弹出，
+只保留 `l` 也一样。玩家点退出之后才删掉并重载的，玩家下次发言或执行未放行的命令时键盘会重新弹出。
 已自行修改过 `messages.login-prompt-gui` 的服务器，聊天提示保持你写的文字，可以在其中用 `{LENGTH}` 表示位数。
 
 **Servers that switched from command mode to GUI mode**: an older password can contain letters or have another length, and
@@ -449,9 +450,11 @@ say: password not N digits? Click Exit, then type `/login <password>` (N is `gui
 keypad stays closed for the rest of that connection, until the player joins again or an administrator resets the
 password. Closing the keypad in any other way still brings it back. The player is still not logged in: movement, chat
 and commands that are not allowed stay blocked, the login timeout keeps running, and a blocked message or command is
-answered with the `/login` text prompt. Keep `login` or `l` in `allowed-commands`: without both of them nobody can log in
-by command, so the keypad then comes back after Exit. If you wrote your own `messages.login-prompt-gui`, it is shown as
-you wrote it; `{LENGTH}` in it stands for the number of digits.
+answered with the `/login` text prompt. Keep `login` in `allowed-commands`: without it players cannot run `/login` before
+logging in, so the built-in texts do not mention it and the keypad comes back after Exit, also when only `l` is listed.
+If you remove it and reload after a player clicked Exit, the keypad comes back when that player next chats or runs a
+command that is not allowed. If you wrote your own `messages.login-prompt-gui`, it is shown as you wrote it; `{LENGTH}`
+in it stands for the number of digits.
 
 ## 安全机制
 
