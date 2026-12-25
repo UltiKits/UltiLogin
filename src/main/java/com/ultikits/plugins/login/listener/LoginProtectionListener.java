@@ -188,7 +188,9 @@ public class LoginProtectionListener implements Listener {
                     if (loginService.isRegistered(player.getUniqueId())) {
                         // An account created on the web has no game password: no number pad; the
                         // join prompt already pointed the player at /panel.
-                        if (loginService.hasNoGamePassword(player.getUniqueId())) {
+                        // Nor for a player who already left the keypad to type /login.
+                        if (loginService.hasNoGamePassword(player.getUniqueId())
+                                || loginService.isLoginKeypadDismissed(joining)) {
                             return;
                         }
                         LoginGUIPage.open(player, plugin, loginService);
@@ -745,6 +747,11 @@ public class LoginProtectionListener implements Listener {
                     // log in with /panel and set a backup password (maintainer decision 2026-10-09).
                     if (loginService.isRegistered(uuid) && loginService.hasNoGamePassword(uuid)) {
                         player.sendMessage(loginService.text(player, "login.auth.login_no_game_password_backup"));
+                        return;
+                    }
+                    // The player left the keypad to type /login: opening it now would interrupt that.
+                    if (loginService.isRegistered(uuid) && loginService.isLoginKeypadDismissed(uuid)) {
+                        player.sendMessage(loginService.text(player, ConfigTextDefaults.LOGIN_PROMPT));
                         return;
                     }
                     // Mark this player as mid-transition before opening the new credential GUI.

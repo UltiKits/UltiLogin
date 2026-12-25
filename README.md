@@ -415,7 +415,24 @@ Storage failure logs give the ULTI code, the SQLState and the driver's error cod
 - 通过点击数字按钮 (0-9) 输入密码
 - 密码为固定位数的纯数字（默认 4 位）
 - 输入完成后自动提交
-- 关闭 GUI 后会自动重新打开
+- 按 Esc 等方式关闭 GUI 后会自动重新打开；点“退出”则不再弹出，留出时间输入 `/login <密码>`
+
+**从命令模式换成 GUI 模式的服务器**：老玩家的旧密码可能带字母，或位数不同，数字键盘输不进去。键盘弹出时的聊天提示、
+“退出”按钮的说明，以及每次输错后的提示都会写明：密码不是 N 位数字的，请点退出，再输入 `/login <密码>`（N 为 `gui-mode.password-length`）。
+点退出后，本次连接内键盘不再弹出，直到玩家重新进服，或管理员重置了密码。期间玩家仍未登录：移动、聊天、未放行的命令仍被限制，
+登录倒计时照常计算；此时发言或执行未放行的命令，收到的是 `/login` 文字提示。
+`allowed-commands` 中必须保留 `login` 或 `l`：两个都删掉时玩家无法用命令登录，因此点退出后键盘仍会重新弹出。
+已自行修改过 `messages.login-prompt-gui` 的服务器，聊天提示保持你写的文字，可以在其中用 `{LENGTH}` 表示位数。
+
+**Servers that switched from command mode to GUI mode**: an older password can contain letters or have another length, and
+the number pad cannot enter it. The chat prompt shown with the keypad, the Exit button and the reply to a wrong try all
+say: password not N digits? Click Exit, then type `/login <password>` (N is `gui-mode.password-length`). After Exit the
+keypad stays closed for the rest of that connection, until the player joins again or an administrator resets the
+password. Closing the keypad in any other way still brings it back. The player is still not logged in: movement, chat
+and commands that are not allowed stay blocked, the login timeout keeps running, and a blocked message or command is
+answered with the `/login` text prompt. Keep `login` or `l` in `allowed-commands`: without both of them nobody can log in
+by command, so the keypad then comes back after Exit. If you wrote your own `messages.login-prompt-gui`, it is shown as
+you wrote it; `{LENGTH}` in it stands for the number of digits.
 
 ## 安全机制
 
