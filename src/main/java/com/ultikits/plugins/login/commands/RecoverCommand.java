@@ -1,7 +1,6 @@
 package com.ultikits.plugins.login.commands;
 
 import com.ultikits.plugins.login.service.EmailVerificationService;
-import com.ultikits.plugins.login.service.EmailVerificationService.RecoverResult;
 import com.ultikits.plugins.login.service.EmailVerificationService.RecoverVerifyResult;
 import com.ultikits.plugins.login.service.LoginService;
 import com.ultikits.ultitools.abstracts.command.BaseCommandExecutor;
@@ -45,8 +44,12 @@ public class RecoverCommand extends BaseCommandExecutor {
             return;
         }
 
-        RecoverResult result = emailVerificationService.requestPasswordRecovery(player);
-        player.sendMessage(loginService.text(player, result.getMessageKey(), result.getArguments()));
+        // The answer comes when the mail was sent; a player who left meanwhile gets none.
+        emailVerificationService.requestPasswordRecovery(player).thenAccept(result -> {
+            if (player.isOnline()) {
+                player.sendMessage(loginService.text(player, result.getMessageKey(), result.getArguments()));
+            }
+        });
     }
 
     /**

@@ -85,6 +85,7 @@ What the player sees in game:
 | Link delivered to a player who has not logged in | "Your login countdown is paused while the web panel link is open. You still cannot move or chat until you are logged in." |
 | Signed in on the page | "You have been logged in via UltiCloud." |
 | A player who was already logged in finishes a web sign-in | "The web panel sign-in is complete." |
+| Signed in on the page, but updating the game account reported an error | "You are not logged in: updating your game account reported an error. Run /panel again to log in." |
 | Signed in to an account that has no game password (always the case for one created on the web) | the line above, then "Your account has no game password yet. Set a backup password with /setpassword <password> <confirm>: it lets you log in with /login when UltiCloud cannot be reached. Use a password different from your UltiKits account." |
 | `/login` or a join, for such an account that is not logged in | "This account was created on the web and has no game password yet. Log in with /panel, then set a backup password with /setpassword <password> <confirm> for when UltiCloud cannot be reached (different from your UltiKits password)." |
 | The latest delivered link was cancelled by the plugin or player (`cancelled`) | "You cancelled the web panel sign-in. Run /panel again for a new link." |
@@ -134,8 +135,8 @@ logged in automatically when they rejoin from the same IP within `session-timeou
 用 `/setpassword` 设置备用密码（UltiCloud 连不上时可用 `/login` 登录，请使用与 UltiKits 账号不同的密码）；插件或玩家取消最新已发出的链接时提示重新执行 `/panel`；
 网页点击“不是我”，或在绑定／替换页点击“取消”，提示“网页面板登录已被拒绝。请重新执行 /panel 获取新链接。”；被新的 `/panel` 替换的旧链接静默结束；
 链接过期；倒计时恢复（按暂停时剩余的时间，绝不重新计满）；请求太频繁；UltiCloud 不允许在此生成链接；
-同一 IP 注册数已达上限；服务器未登录 UltiCloud（不发链接，静默恢复倒计时）或其他创建失败；网页登录已完成但游戏账号创建失败；网页登录在所用链接结束后才完成
-（需重新执行 `/panel`）。具体文字见上表（`language: en`）及 `lang/zh.json`。
+同一 IP 注册数已达上限；服务器未登录 UltiCloud（不发链接，静默恢复倒计时）或其他创建失败；网页登录已完成但游戏账号创建失败，或更新游戏账号时出错（此时不登录，需重新执行 `/panel`）；网页登录在所用链接结束后才完成
+（需重新执行 `/panel`）。具体文字见上表（`language: en`）及 `messages/zh.yml`。
 
 **备用密码 `/setpassword <新密码> <确认>`。** 网页创建的账号没有游戏密码，无论输入什么 `/login` 都会拒绝，且不计为密码错误。这类账号的游戏密码是
 UltiCloud 连不上时用的备用密码：玩家登录后用 `/setpassword` 设置一次（规则与 `/register` 相同），之后即可用 `/login` 登录。每次这类账号经网页登录后、
@@ -185,21 +186,29 @@ UltiCloud 连不上时用的备用密码：玩家登录后用 `/setpassword` 设
   name to an UltiKits account on the web. On an offline-mode server where players share a public IP, someone else
   joining under a name that is not linked yet, from that IP, within that window, could link it to their own account.
   On such a server turn sessions off (`session-enabled: false`) or link your name early.
-- **A password reset run from the remote console is recorded without its password, but its reply still shows it.**
+- **A password reset run from the panel's remote console is recorded without its password, but its reply shows it on
+  the panel page.**
   UltiLogin registers its sensitive commands with the framework, which records `logadmin reset <player> <password>`
   as `logadmin ***`: in its `[Remote command] > ...` echo, blocked/failure lines (console and `logs/latest.log`),
   the `target` in its remote-action audit log (`plugins/UltiTools/security/action.log.<n>`), and the panel log stream.
-  The reply described below is not masked
-  (UltiKits/UltiLogin#57; [framework fix](https://github.com/UltiKits/UltiTools-Reborn/pull/868)).
+  The command's reply, which contains the new password, is sent back to the panel page that ran the command. It is not
+  written to `logs/latest.log` or to the panel log stream. This is the same with UltiTools-API 7.8.0 and 7.9.0
+  (UltiKits/UltiLogin#57, #136; [framework fix](https://github.com/UltiKits/UltiTools-Reborn/pull/868)).
 - **A password reset run from the server console shows the new password in its reply.** `logadmin reset <player>`
   (a generated password) and `logadmin reset <player> <password>` both reply with the new password, so the operator
-  can pass it on. Run from the server console or the panel's remote console, that reply is written to
-  `logs/latest.log` and mirrored to the panel log stream. Run the reset in game: the reply goes only to the operator
+  can pass it on. Run from the server console, that reply is written to `logs/latest.log` and mirrored to the panel log
+  stream, with UltiTools-API 7.8.0 and 7.9.0 alike. Run the reset in game: the reply goes only to the operator
   who ran it, and the command line itself is logged as `/logadmin reset ******` (UltiKits/UltiLogin#57).
-- **The framework logs the address it sends a code to.** `/regs <email>` and `/recover` send their codes through
-  UltiTools-API, which writes `Email sent successfully to: <address>` to the console and `logs/latest.log` after each
-  successful send. A failed send logs the mail server's error, which can also name the address. The verification code
-  is not in these lines. UltiLogin's log mask covers only command lines, so it does not hide them.
+- **The framework logs the address it sends a code to; UltiTools-API 7.9.0 shortens it.** `/regs <email>` and
+  `/recover` send their codes through UltiTools-API, which writes a line to the console and `logs/latest.log` after each
+  successful send. With 7.8.0 the line holds the full address: `Email sent successfully to: <address>`; a failed send
+  logs the mail server's error, which can also name the full address. With 7.9.0 both lines show only the first
+  character and the domain, for example `s***@example.com`. The verification code is not in these lines. In both
+  versions `email.debug: true` in UltiTools' `config.yml` prints the whole exchange with the mail server, so keep it off
+  in normal use. UltiLogin's log mask covers only command lines, so it hides none of this.
+- **One verification email at a time.** While the last email to a player is still being sent, `/regs` and `/recover`
+  answer that player "Your last verification email is still being sent. Wait for its result, then try again.", also for
+  a code typed meanwhile.
 
 
 - **未登录的玩家在虚空上方会持续下落。** 登录前，虚空伤害和其他伤害一样被抑制；玩家会继续下落，直到登录后恢复正常伤害，
@@ -221,18 +230,23 @@ UltiCloud 连不上时用的备用密码：玩家登录后用 `/setpassword` 设
   重进的玩家无需密码即被登录，随后可在网页上把该名字关联到 UltiKits 账号。在玩家共用公网 IP 的离线模式服务器上，他人若在这段
   时间内从该 IP 以尚未关联的名字进入，就可能把它关联到自己的账号。此类服务器请关闭会话（`session-enabled: false`），或尽早关联
   自己的名字。
-- **从远程控制台执行的密码重置，命令记录不含密码，但回复仍会显示密码。** UltiLogin 会向框架登记敏感命令，框架因此把
+- **从面板远程控制台执行的密码重置，命令记录不含密码，但回复会在面板页面上显示密码。** UltiLogin 会向框架登记敏感命令，框架因此把
   `logadmin reset <玩家> <密码>` 记录为 `logadmin ***`：覆盖 `[Remote command] > ...` 回显、拦截／失败行
   （控制台与 `logs/latest.log`）、远程操作审计日志（`plugins/UltiTools/security/action.log.<n>`）中的 `target`，以及面板日志流。
-  下文所述的密码重置回复不会被遮蔽
-  （UltiKits/UltiLogin#57；[框架修复](https://github.com/UltiKits/UltiTools-Reborn/pull/868)）。
+  命令的回复含有新密码，只送回执行该命令的面板页面，不会写入 `logs/latest.log`，也不会进入面板日志流。
+  UltiTools-API 7.8.0 和 7.9.0 在这一点上相同
+  （UltiKits/UltiLogin#57、#136；[框架修复](https://github.com/UltiKits/UltiTools-Reborn/pull/868)）。
 - **在服务器控制台执行的密码重置会在回复中显示新密码。** `logadmin reset <玩家>`（随机生成密码）和
-  `logadmin reset <玩家> <密码>` 都会在回复中给出新密码，以便管理员转告玩家。在服务器控制台或面板远程控制台执行时，这条回复
-  会写入 `logs/latest.log` 并同步到面板日志流。请在游戏内执行重置：回复只发给执行命令的管理员，命令行本身记录为
+  `logadmin reset <玩家> <密码>` 都会在回复中给出新密码，以便管理员转告玩家。在服务器控制台执行时，这条回复会写入 `logs/latest.log`
+  并同步到面板日志流，UltiTools-API 7.8.0 和 7.9.0 都是如此。请在游戏内执行重置：回复只发给执行命令的管理员，命令行本身记录为
   `/logadmin reset ******`（UltiKits/UltiLogin#57）。
-- **框架会记录验证码邮件的收件地址。** `/regs <邮箱>` 和 `/recover` 通过 UltiTools-API 发送验证码；每次发信成功后，框架会在控制台和
-  `logs/latest.log` 写入 `Email sent successfully to: <地址>`。发信失败时会记录邮件服务器返回的错误，其中也可能带有该地址。
-  这些日志不含验证码。UltiLogin 的日志遮蔽只处理命令行，不会隐藏它们。
+- **框架会记录验证码邮件的收件地址，UltiTools-API 7.9.0 只显示缩略地址。** `/regs <邮箱>` 和 `/recover` 通过 UltiTools-API
+  发送验证码；每次发信成功后，框架会在控制台和 `logs/latest.log` 写入一行日志。使用 7.8.0 时，该行带有完整地址：
+  `Email sent successfully to: <地址>`；发信失败时会记录邮件服务器返回的错误，其中也可能带有完整地址。使用 7.9.0 时，
+  成功和失败的日志都只显示地址的首字符和域名，例如 `s***@example.com`。这些日志不含验证码。两个版本中，在 UltiTools 的
+  `config.yml` 设置 `email.debug: true` 都会输出与邮件服务器的完整通信内容，平时请保持关闭。UltiLogin 的日志遮蔽只处理命令行，不会隐藏这些内容。
+- **每名玩家同一时间只发送一封验证码邮件。** 上一封邮件还在发送时，该玩家执行 `/regs` 或 `/recover`（包括此时输入验证码）会收到
+  “上一封验证码邮件还在发送中，请等待发送结果后再试。”。
 
 ## 配置文件
 
@@ -255,7 +269,7 @@ gui-mode:
 
 # ==================== 命令模式密码设置 ====================
 password:
-  min-length: 6             # 密码最小长度
+  min-length: 6             # 密码最小长度，不能大于 max-length
   max-length: 32            # 密码最大长度
 
 # ==================== 登录安全保护 ====================
@@ -273,7 +287,7 @@ spawn-location:
   z: 0
 
 # ==================== 其他设置 ====================
-allowed-commands:           # 未登录时允许的命令
+allowed-commands:           # 未登录时允许的命令（条目不区分大小写）
   - login
   - l
   - register
@@ -283,6 +297,13 @@ allowed-commands:           # 未登录时允许的命令
   - recover
 blind-effect: true          # 未登录时失明效果
 ```
+
+If `password.min-length` is above `password.max-length`, no password fits in command mode: nobody can register or set a
+new password. The module still loads and writes a warning that names both keys to the console, at start-up and after
+every reload.
+
+`password.min-length` 大于 `password.max-length` 时，命令模式下任何密码都不符合要求，玩家无法注册，也无法设置新密码。
+模块仍会加载，并在启动时和每次重载后向控制台输出警告，指出这两个键。
 
 ### Per-IP registration limit / 同一 IP 注册数限制
 

@@ -165,6 +165,38 @@ class AllowedCommandsEmptyListTest {
     }
 
     @Test
+    @DisplayName("entries match whatever their letter case, and the file keeps them as written (UltiKits/UltiLogin#130)")
+    void entriesIgnoreLetterCase() throws Exception {
+        String written = "allowed-commands:\n  - Rules\n  - LOGIN\n  - 1\n  -\n  - help\n";
+        write(written);
+
+        Loaded loaded = load();
+
+        assertThat(loaded.service.isCommandAllowed("/rules")).isTrue();
+        assertThat(loaded.service.isCommandAllowed("/Rules page")).isTrue();
+        assertThat(loaded.service.isCommandAllowed("/RULES")).isTrue();
+        assertThat(loaded.service.isCommandAllowed("/login password")).isTrue();
+        assertThat(loaded.service.isCommandAllowed("/HELP")).as("an entry after a number and a blank one").isTrue();
+        assertThat(loaded.service.isCommandAllowed("/rule")).as("a different command").isFalse();
+        assertThat(loaded.service.isCommandAllowed("/spawn")).isFalse();
+        assertThat(Files.readString(loginYml.toPath())).as("the entries as written").contains(written);
+    }
+
+    @Test
+    @DisplayName("matching does not depend on the server's default locale (UltiKits/UltiLogin#130)")
+    void matchingIgnoresTheDefaultLocale() throws Exception {
+        write("allowed-commands:\n  - Login\n");
+        Loaded loaded = load();
+        java.util.Locale before = java.util.Locale.getDefault();
+        try {
+            java.util.Locale.setDefault(java.util.Locale.of("tr", "TR"));
+            assertThat(loaded.service.isCommandAllowed("/LOGIN password")).isTrue();
+        } finally {
+            java.util.Locale.setDefault(before);
+        }
+    }
+
+    @Test
     @DisplayName("/ul reload after the operator blanks the list: the default runs again with one warning, both directions")
     void reloadAfterBlankingTheList() throws Exception {
         write("allowed-commands:\n  - help\n");

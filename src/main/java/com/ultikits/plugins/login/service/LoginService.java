@@ -12,6 +12,7 @@ import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.PreDestroy;
 import com.ultikits.ultitools.annotations.Scheduled;
+import com.ultikits.ultitools.exceptions.DataAccessException;
 import com.ultikits.ultitools.interfaces.DataOperator;
 import com.ultikits.ultitools.scheduling.Scheduler;
 import com.ultikits.ultitools.scheduling.TaskHandle;
@@ -40,6 +41,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -1548,11 +1550,18 @@ public class LoginService {
     }
     
     /**
-     * Check if command is allowed before login.
+     * Check if command is allowed before login. Letter case is ignored on both sides;
+     * the configured entries are never rewritten.
      */
     public boolean isCommandAllowed(String command) {
-        String cmd = command.toLowerCase().split(" ")[0].replaceFirst("/", "");
-        return config.getAllowedCommands().contains(cmd);
+        String cmd = command.split(" ")[0].replaceFirst("/", "").toLowerCase(Locale.ROOT);
+        // Object, not String: a YAML list can hold numbers and blank entries, which match no command.
+        for (Object allowed : config.getAllowedCommands()) {
+            if (allowed instanceof String name && name.toLowerCase(Locale.ROOT).equals(cmd)) {
+                return true;
+            }
+        }
+        return false;
     }
     
     /**
@@ -2105,8 +2114,10 @@ public class LoginService {
     }
 
     /**
-     * Log the connection that asked in, as {@code /login} does (account last-login fields, remembered session), and
-     * tell it so. A connection already logged in is only told the web sign-in is complete; an in-game-session proof
+     * Log the connection that asked in, as {@code /login} does (account last-login fields, then the remembered session,
+     * then the login itself), and tell it so. When storing those fields reports a storage error nobody is logged in:
+     * the error is logged, the countdown resumes and the player is told to run {@code /panel} again. The completion
+     * keeps its recorded result, which only says what was done about a game account. A connection already logged in is only told the web sign-in is complete; an in-game-session proof
      * never logs a connection in, it only resumes its countdown.
      * <p>
      * An account without a game password (one the web created) is reminded after the sign-in line, every time, to
@@ -2129,20 +2140,28 @@ public class LoginService {
             syncPanelPause(playerUuid);
             return;
         }
-        completeLogin(player);
-        AccountData account = getAccount(playerUuid);
+        String ip = getPlayerIp(player);
         boolean noGamePassword = created;
-        if (account != null) {
-            noGamePassword = isEmptyHash(account.getPasswordHash());
-            account.setLastIp(getPlayerIp(player));
-            account.setLastLogin(System.currentTimeMillis());
-            account.setLoginCount(account.getLoginCount() + 1);
-            AccountWrites.update(dataOperator, plugin.getLogger(), account,
-                    logText("login.log.account_update_after_panel_failed"), logText("login.log.account_row_gone"));
+        try {
+            AccountData account = getAccount(playerUuid);
+            if (account != null) {
+                noGamePassword = isEmptyHash(account.getPasswordHash());
+                account.setLastIp(ip);
+                account.setLastLogin(System.currentTimeMillis());
+                account.setLoginCount(account.getLoginCount() + 1);
+                AccountWrites.update(dataOperator, plugin.getLogger(), account,
+                        logText("login.log.account_update_after_panel_failed"), logText("login.log.account_row_gone"));
+            }
+        } catch (DataAccessException e) {
+            plugin.getLogger().error(logText("login.log.account_update_after_panel_failed") + ": " + e.getMessage());
+            syncPanelPause(playerUuid);
+            sendPanelMessage(player, "login.panel.login_update_failed");
+            return;
         }
         if (config.isSessionEnabled()) {
-            sessions.put(getPlayerIp(player) + ":" + playerUuid, System.currentTimeMillis());
+            sessions.put(ip + ":" + playerUuid, System.currentTimeMillis());
         }
+        completeLogin(player);
         sendPanelMessage(player, "login.panel.signed_in");
         if (noGamePassword) {
             sendPanelMessage(player, "login.panel.backup_password_hint");

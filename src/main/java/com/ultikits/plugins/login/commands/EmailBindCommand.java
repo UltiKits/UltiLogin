@@ -1,7 +1,6 @@
 package com.ultikits.plugins.login.commands;
 
 import com.ultikits.plugins.login.service.EmailVerificationService;
-import com.ultikits.plugins.login.service.EmailVerificationService.BindResult;
 import com.ultikits.plugins.login.service.EmailVerificationService.VerifyResult;
 import com.ultikits.plugins.login.service.LoginService;
 import com.ultikits.ultitools.abstracts.command.BaseCommandExecutor;
@@ -45,8 +44,12 @@ public class EmailBindCommand extends BaseCommandExecutor {
 
         if (arg.contains("@")) {
             // Email binding: /regs user@example.com
-            BindResult result = emailVerificationService.requestEmailBind(player, arg);
-            player.sendMessage(loginService.text(player, result.getMessageKey(), result.getArguments()));
+            // The answer comes when the mail was sent; a player who left meanwhile gets none.
+            emailVerificationService.requestEmailBind(player, arg).thenAccept(result -> {
+                if (player.isOnline()) {
+                    player.sendMessage(loginService.text(player, result.getMessageKey(), result.getArguments()));
+                }
+            });
         } else {
             // Code verification: /regs 123456
             VerifyResult result = emailVerificationService.verifyEmailBind(player, arg);

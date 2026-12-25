@@ -308,6 +308,61 @@ class UltiLoginTest {
         }
     }
 
+    /** {@code password.min-length} above {@code password.max-length} leaves no password anyone could register with. */
+    @Nested
+    @DisplayName("password.min-length above password.max-length is named at enable and reload (UltiKits/UltiLogin#135)")
+    class PasswordLengthWarning {
+
+        private PluginLogger logger;
+
+        private UltiLogin pluginWithLengths(int min, int max) {
+            UltiLogin plugin = hookFixture();
+            logger = mock(PluginLogger.class);
+            when(plugin.getLogger()).thenReturn(logger);
+            var config = new com.ultikits.plugins.login.config.LoginConfig();
+            config.setMinPasswordLength(min);
+            config.setMaxPasswordLength(max);
+            when(plugin.getConfig(com.ultikits.plugins.login.config.LoginConfig.class)).thenReturn(config);
+            when(plugin.registerSelf()).thenCallRealMethod();
+            doCallRealMethod().when(plugin).onReload();
+            return plugin;
+        }
+
+        private void assertWarnedOnce() {
+            verify(logger, times(1)).warn(argThat((String line) -> line.contains("config/login.yml")
+                    && line.contains("'password.min-length' is 20") && line.contains("'password.max-length' (10)")));
+        }
+
+        @Test
+        @DisplayName("enabling the module names both keys and values, and the module still enables")
+        void enable() {
+            UltiLogin plugin = pluginWithLengths(20, 10);
+
+            assertThat(plugin.registerSelf()).isTrue();
+
+            assertWarnedOnce();
+        }
+
+        @Test
+        @DisplayName("/ul reload UltiLogin names both keys and values")
+        void reload() {
+            pluginWithLengths(20, 10).onReload();
+
+            assertWarnedOnce();
+        }
+
+        @Test
+        @DisplayName("POSITIVE CONTROL: equal lengths allow passwords of that length and are not warned about")
+        void equalLengths() {
+            UltiLogin plugin = pluginWithLengths(10, 10);
+
+            plugin.registerSelf();
+            plugin.onReload();
+
+            verify(logger, never()).warn(anyString());
+        }
+    }
+
     /**
      * The console line a failed removed-key check prints follows the language setting
      * (UltiKits/UltiLogin#20). Here, not in the language test, because the file seam is

@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -88,7 +89,7 @@ class EmailCommandDispatchTest {
         dispatch(server, "regs " + CODE, "login.email.no_pending");
         dispatch(server, "regs Fixture" + playerSequence + "@Example.Test", "login.email.bind_prompt",
                 Arg.string("email", address()));
-        verify(mail).sendVerificationCodeEmail(eq(address()), eq(CODE), anyString(), anyInt());
+        verify(mail).sendVerificationCodeEmailAsync(eq(address()), eq(CODE), anyString(), anyInt());
         dispatch(server, "regs 123456", "login.email.code_invalid", Arg.number("count", 2));
         dispatch(server, "regs 123456", "login.email.code_invalid", Arg.number("count", 1));
         dispatch(server, "regs 123456", "login.email.code_max_attempts");
@@ -127,7 +128,7 @@ class EmailCommandDispatchTest {
         allowDelivery();
 
         dispatch(server, "regs " + address(), "login.email.max_accounts", Arg.number("max", 1));
-        verify(mail, times(0)).sendVerificationCodeEmail(anyString(), anyString(), anyString(), anyInt());
+        verify(mail, times(0)).sendVerificationCodeEmailAsync(anyString(), anyString(), anyString(), anyInt());
         assertThat(loginService.getAccount(player.getUniqueId()).isEmailVerified()).isFalse();
     }
 
@@ -138,7 +139,7 @@ class EmailCommandDispatchTest {
         dispatch(server, "regs " + address(), "login.email.bind_prompt", Arg.string("email", address()));
         moveLastSendToSecondsAgo(10);
         assertCooldown(server, "regs " + address());
-        verify(mail, times(1)).sendVerificationCodeEmail(anyString(), anyString(), anyString(), anyInt());
+        verify(mail, times(1)).sendVerificationCodeEmailAsync(anyString(), anyString(), anyString(), anyInt());
     }
 
     @Test
@@ -186,6 +187,40 @@ class EmailCommandDispatchTest {
             dispatch(server, "regs " + CODE, "login.email.bind_success");
             new TestTime(server).advanceTicks(1);
             assertThat(calls).hasSize(1);
+        } finally {
+            config.setRewardEnabled(priorEnabled);
+            config.setRewardCommands(priorCommands);
+        }
+    }
+
+    /** The account row is removed, as another server on the same database would, before the code is entered. */
+    @Test
+    void bindingAnAccountThatNoLongerExistsFailsWithoutReward(ServerMock server) {
+        var calls = new ArrayList<String>();
+        server.getCommandMap().register("fixture", new Command("mailgoneprobe") {
+            @Override
+            public boolean execute(CommandSender sender, String label, String[] args) {
+                calls.add(label);
+                return true;
+            }
+        });
+        List<String> priorCommands = config.getRewardCommands();
+        boolean priorEnabled = config.isRewardEnabled();
+        try {
+            config.setRewardCommands(List.of("mailgoneprobe"));
+            config.setRewardEnabled(true);
+            register();
+            allowDelivery();
+            dispatch(server, "regs " + address(), "login.email.bind_prompt", Arg.string("email", address()));
+            var accounts = module.getDataOperator(AccountData.class);
+            accounts.delById(loginService.getAccount(player.getUniqueId()).getId());
+
+            dispatch(server, "regs " + CODE, "login.email.bind_failed");
+            new TestTime(server).advanceTicks(1);
+
+            assertThat(calls).isEmpty();
+            assertThat(player.nextComponentMessage()).isNull();
+            assertThat(loginService.getAccount(player.getUniqueId())).isNull();
         } finally {
             config.setRewardEnabled(priorEnabled);
             config.setRewardCommands(priorCommands);
@@ -335,7 +370,8 @@ class EmailCommandDispatchTest {
     private void allowDelivery() {
         when(mail.isEnabled()).thenReturn(true);
         when(mail.generateVerificationCode(6)).thenReturn(CODE);
-        when(mail.sendVerificationCodeEmail(anyString(), eq(CODE), anyString(), anyInt())).thenReturn(true);
+        when(mail.sendVerificationCodeEmailAsync(anyString(), eq(CODE), anyString(), anyInt()))
+                .thenReturn(CompletableFuture.completedFuture(true));
     }
 
     private void storeVerifiedAddress(PlayerMock owner) throws Exception {
@@ -384,6 +420,8 @@ class EmailCommandDispatchTest {
     private void dispatch(ServerMock server, String command, String key, Arg... arguments) {
         drain();
         server.dispatchCommand(player, command);
+        // A mail is answered on the server thread once it was sent; every other reply is already there.
+        new TestTime(server).advanceTicks(1);
         new MessageAssertions(messages).assertMessage(player, messages.key(key), arguments);
     }
 

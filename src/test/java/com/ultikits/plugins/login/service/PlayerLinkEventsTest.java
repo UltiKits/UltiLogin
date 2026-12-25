@@ -885,6 +885,111 @@ class PlayerLinkEventsTest {
         }
     }
 
+    // ==================== the account update of a sign-in reports a storage error ====================
+
+    /** The sign-in is stored before the player is logged in, as {@code /login} does. */
+    @Nested
+    @DisplayName("a storage error while the sign-in is saved (UltiKits/UltiLogin#137)")
+    class SignInStorageError {
+        private static final String UPDATE_ERROR =
+                "Account update reported a storage error (IllegalStateException); the change may or may not have been saved";
+
+        @BeforeEach
+        void rememberSessions() {
+            when(config.isSessionEnabled()).thenReturn(true);
+        }
+
+        private void assertNotLoggedInAndTold(String error) throws Exception {
+            assertThat(service.isLoggedIn(playerUuid)).isFalse();
+            assertThat(service.hasValidSession(player)).isFalse();
+            assertThat(service.hasPendingPanelRequest(playerUuid)).isFalse();
+            assertMessage("panel_signed_in", 0);
+            assertMessage("panel_login_update_failed", 1);
+            verify(UltiLoginTestHelper.getMockLogger()).error(LoginText.serverPlain(messages,
+                    "login.log.account_update_after_panel_failed") + ": " + error);
+        }
+
+        @Test
+        @DisplayName("the update throws -> not logged in, no session, told to run /panel again, countdown resumes; the next sign-in works")
+        void failedUpdateLogsNobodyIn() throws Exception {
+            String link = joinAndOpenLinkLate();
+            when(dataOperator.updateCounted(any(AccountData.class)))
+                    .thenThrow(new IllegalStateException("database unavailable")).thenReturn(1);
+
+            assertThat(deliver(completion("C1", link, LinkProof.LINKED_WEB_ACCOUNT, false)))
+                    .isEqualTo(CompletionResult.NOT_REQUESTED);
+
+            assertNotLoggedInAndTold(UPDATE_ERROR);
+            assertThat(paused()).isFalse();
+
+            deliver(completion("C2", openLink(), LinkProof.LINKED_WEB_ACCOUNT, false));
+
+            assertThat(service.isLoggedIn(playerUuid)).isTrue();
+            assertThat(service.hasValidSession(player)).isTrue();
+            assertMessage("panel_signed_in", 1);
+        }
+
+        @Test
+        @DisplayName("after a failed update the countdown continues with the time that was left")
+        void countdownResumes() throws Exception {
+            String link = joinAndOpenLinkLate();
+            when(dataOperator.updateCounted(any(AccountData.class))).thenThrow(new IllegalStateException("closed"));
+
+            deliver(completion("C1", link, LinkProof.LINKED_WEB_ACCOUNT, false));
+
+            assertCountdownResumedWithTheTimeLeft();
+        }
+
+        @Test
+        @DisplayName("reading the account throws -> the same outcome")
+        void failedReadLogsNobodyIn() throws Exception {
+            AccountData account = setAccount("hash", "salt");
+            service.onPlayerJoin(player);
+            String link = openLink();
+            when(mockQuery.list()).thenReturn(Collections.singletonList(account))
+                    .thenThrow(new IllegalStateException("closed"));
+
+            assertThat(deliver(completion("C1", link, LinkProof.LINKED_WEB_ACCOUNT, false)))
+                    .isEqualTo(CompletionResult.NOT_REQUESTED);
+
+            assertNotLoggedInAndTold("Account read reported a storage error (IllegalStateException)");
+        }
+
+        @Test
+        @DisplayName("an account created by this sign-in is still answered as created, and a redelivery changes nothing")
+        void createdAccountIsStillAnswered() throws Exception {
+            List<AccountData> rows = new ArrayList<>();
+            when(mockQuery.list()).thenAnswer(query -> new ArrayList<>(rows));
+            doAnswer(insert -> rows.add(insert.getArgument(0))).when(dataOperator).insert(any(AccountData.class));
+            when(dataOperator.updateCounted(any(AccountData.class))).thenThrow(new IllegalStateException("closed"));
+            service.onPlayerJoin(player);
+            LinkCompletion c1 = completion("C1", openLink(), LinkProof.WEB_REGISTRATION, true);
+
+            assertThat(deliver(c1)).isEqualTo(CompletionResult.CREATED);
+            assertThat(deliver(c1)).isEqualTo(CompletionResult.CREATED);
+
+            assertThat(rows).hasSize(1);
+            assertNotLoggedInAndTold(UPDATE_ERROR);
+            assertMessage("panel_backup_password_hint", 0);
+        }
+
+        @Test
+        @DisplayName("the player is not logged in yet while the sign-in is being saved")
+        void savedBeforeLoggedIn() throws Exception {
+            List<Boolean> loggedInDuringWrite = new ArrayList<>();
+            when(dataOperator.updateCounted(any(AccountData.class))).thenAnswer(call -> {
+                loggedInDuringWrite.add(service.isLoggedIn(playerUuid));
+                return 1;
+            });
+            service.onPlayerJoin(player);
+
+            deliver(completion("C1", openLink(), LinkProof.LINKED_WEB_ACCOUNT, false));
+
+            assertThat(loggedInDuringWrite).containsExactly(false);
+            assertThat(service.isLoggedIn(playerUuid)).isTrue();
+        }
+    }
+
     // ==================== at-least-once delivery ====================
 
     @Nested

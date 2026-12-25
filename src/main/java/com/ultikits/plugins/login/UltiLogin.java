@@ -68,6 +68,7 @@ public class UltiLogin extends UltiToolsPlugin {
         // them about any key this version no longer reads (UltiKits/UltiLogin#23).
         warnAboutRemovedConfigKeys();
         warnAboutUnusableLockoutType();
+        warnAboutContradictingPasswordLengths();
         return true;
     }
 
@@ -80,6 +81,7 @@ public class UltiLogin extends UltiToolsPlugin {
     protected void onReload() {
         warnAboutRemovedConfigKeys();
         warnAboutUnusableLockoutType();
+        warnAboutContradictingPasswordLengths();
     }
 
     /**
@@ -131,6 +133,20 @@ public class UltiLogin extends UltiToolsPlugin {
                 Arg.string("file", LoginConfig.CONFIG_FILE), Arg.string("key", "security.lockout-type"),
                 Arg.string("value", String.valueOf(config.getLockoutType())),
                 Arg.string("default", LoginConfig.LOCKOUT_TYPE_DEFAULT)));
+    }
+
+    /**
+     * Names {@code password.min-length} and {@code password.max-length} when the minimum is above the maximum: each is
+     * valid in its own range, but together they refuse every command-mode password (UltiKits/UltiLogin#135). Only a
+     * warning; the values stay as written.
+     */
+    private void warnAboutContradictingPasswordLengths() {
+        LoginConfig config = getConfig(LoginConfig.class);
+        if (config == null || config.getMinPasswordLength() <= config.getMaxPasswordLength()) {
+            return;
+        }
+        getLogger().warn(logText("login.log.password_lengths_contradict", Arg.string("file", LoginConfig.CONFIG_FILE),
+                Arg.number("min", config.getMinPasswordLength()), Arg.number("max", config.getMaxPasswordLength())));
     }
 
     private void warnAboutRemovedConfigKeys() {
