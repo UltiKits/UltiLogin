@@ -589,6 +589,12 @@ UltiLogin 启用期间会在服务器日志（Log4j 根日志器）上挂一个�
 
 ## 版本历史
 
+### v4.0.2 (2026-12-25)
+
+- 修复与改进，最低框架版本不变；升级后需要检查的配置和完整内容见 [CHANGELOG.md](CHANGELOG.md)。
+  Fixes and improvements; the minimum framework version is unchanged. See [CHANGELOG.md](CHANGELOG.md) for the settings
+  to check after updating and everything in this version.
+
 ### v4.0.1 (2026-12-25)
 
 - 修复与改进，最低框架版本不变；完整内容见 [CHANGELOG.md](CHANGELOG.md)。
@@ -618,7 +624,7 @@ UltiLogin 启用期间会在服务器日志（Log4j 根日志器）上挂一个�
 - 登录前操作限制
 - GUI 数字键盘登录模式（`gui-mode.enabled`）
 - 登录失败保护机制（IP/UUID 封禁）
-- 管理员命令（reset/forcelogin/unregister/unbindemail/info）
+- 管理员命令（reset/forcelogin/unregister/info）
 - 密码验证逻辑支持 GUI/命令模式切换
 - 邮箱绑定（`/regs`）与密码找回（`/recover`，使用 UltiTools-API 提供的 EmailService）
 - 中英文语言文件

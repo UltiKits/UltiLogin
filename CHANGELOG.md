@@ -5,7 +5,33 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-## [Unreleased]
+## [4.0.2] - 2026-12-25
+
+UltiLogin 4.0.2 requires UltiTools-API 7.8.0 or later. When updating from a version before 4.0.0, first read each of
+these changelog sections that is newer than your version, in this order:
+
+1. [2.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.2/CHANGELOG.md#200---2026-10-21)
+2. [2.1.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.2/CHANGELOG.md#210---2026-11-09)
+3. [3.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.2/CHANGELOG.md#300---2026-12-07)
+4. [4.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.2/CHANGELOG.md#400---2026-12-24)
+
+UltiLogin 4.0.2 需要 UltiTools-API 7.8.0 或更高版本。从 4.0.0 以前的版本升级时，请先按顺序阅读下列更新日志中比你当前版本新的各节：
+
+1. [2.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.2/CHANGELOG.md#200---2026-10-21)
+2. [2.1.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.2/CHANGELOG.md#210---2026-11-09)
+3. [3.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.2/CHANGELOG.md#300---2026-12-07)
+4. [4.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.2/CHANGELOG.md#400---2026-12-24)
+
+### Check after updating / 升级后请检查
+
+- An existing `email.yml` is not changed. If its binding reward is still `givemoney %player% 500` and no plugin on your
+  server provides `givemoney`, change that line yourself, then run `/ul reload UltiLogin` (#132).
+- 已有的 `email.yml` 不会自动修改。如果其中的绑定奖励仍是 `givemoney %player% 500`，而服务器上没有插件提供 `givemoney`，
+  请自己改这一行，再执行 `/ul reload UltiLogin`（#132）。
+- If a wrong value in `login.yml` or `email.yml` kept the module from starting before, it now starts and uses the
+  built-in default for that key. Look for the keys listed in the console and correct them in the file (#133).
+- 如果以前因为 `login.yml` 或 `email.yml` 中的值写错而导致模块停用，升级后模块会启用，写错的键改用内置默认值。
+  请查看控制台列出的键，并在文件中改正（#133）。
 
 ### Added
 
