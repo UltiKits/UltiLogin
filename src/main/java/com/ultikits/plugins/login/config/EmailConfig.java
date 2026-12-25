@@ -3,7 +3,6 @@ package com.ultikits.plugins.login.config;
 import java.util.Arrays;
 import java.util.List;
 
-import com.ultikits.ultitools.abstracts.AbstractConfigEntity;
 import com.ultikits.ultitools.annotations.ConfigEntity;
 import com.ultikits.ultitools.annotations.ConfigEntry;
 import com.ultikits.ultitools.annotations.config.Range;
@@ -22,7 +21,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @ConfigEntity("config/email.yml")
-public class EmailConfig extends AbstractConfigEntity {
+public class EmailConfig extends DefaultingConfigEntity {
 
     // ==================== 验证码设置 ====================
 

@@ -5,6 +5,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Fixed
+
+- An empty text or an out-of-range number in `login.yml` or `email.yml` no longer stops the module at the next start.
+  The key uses its built-in default, the console names each wrong key, the value written and what is used instead, and
+  the file is not changed. A reload still refuses such a file and keeps the settings in use; its message now names the
+  keys and says what the next start would do (#133).
+- `login.yml` 或 `email.yml` 中留空的文字或超出范围的数字，不再让模块在下次启动时停用。写错的键改用内置默认值，控制台会写明
+  键名、写的值和现在使用的值，文件不会被改动。重载时仍会拒绝这样的文件并继续使用原来的设置，提示中现在会列出写错的键，
+  并说明下次启动会怎样处理（#133）。
+
 ## [4.0.1] - 2026-12-25
 
 UltiLogin 4.0.1 requires UltiTools-API 7.8.0 or later. When updating from a version before 4.0.0, first read each of

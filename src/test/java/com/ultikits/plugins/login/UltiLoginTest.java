@@ -470,6 +470,19 @@ class UltiLoginTest {
         }
 
         @Test
+        @DisplayName("unload puts the values read back, so the framework reports no unsaved change")
+        void unloadRestoresReplacedConfigValues() {
+            UltiLogin plugin = plugin();
+            var config = mock(com.ultikits.plugins.login.config.DefaultingConfigEntity.class);
+            when(plugin.getConfigs(com.ultikits.plugins.login.config.DefaultingConfigEntity.class))
+                    .thenReturn(List.of(config));
+
+            plugin.onUnregister();
+
+            verify(config).restoreValuesAsRead();
+        }
+
+        @Test
         @DisplayName("enable, unload, enable leaves exactly one filter; two enables in a row never stack")
         void reEnableNeverStacks() {
             UltiLogin plugin = plugin();

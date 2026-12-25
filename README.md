@@ -305,6 +305,33 @@ every reload.
 `password.min-length` 大于 `password.max-length` 时，命令模式下任何密码都不符合要求，玩家无法注册，也无法设置新密码。
 模块仍会加载，并在启动时和每次重载后向控制台输出警告，指出这两个键。
 
+### Wrong values in the configuration files / 配置文件中写错的值
+
+An empty text or an out-of-range number in `login.yml` or `email.yml` no longer stops the module (UltiKits/UltiLogin#133):
+
+- **At server start** the module loads and players still have to log in. Each such key uses its built-in default, and
+  the console shows one warning per key with the file, the key, the value written and what is used instead.
+- **On `/ul reload UltiLogin`** the file is refused and the settings in use stay in use, as before. The reply names each
+  wrong key and says that the next start would use the defaults for them. A plain `/ul reload` only names the module in
+  its reply; the details are in the console.
+- **Your file is never changed.** The wrong value stays as you wrote it until you correct it. After correcting it, run
+  `/ul reload UltiLogin` or restart.
+
+A number written as text (such as `login-timeout: abc`) and an empty `allowed-commands` list also use the default; those
+warnings come from UltiTools-API. If the whole file is not valid YAML, every setting in it runs on its default until the
+file is corrected, and the console names the file and the line.
+
+`login.yml` 或 `email.yml` 中文字留空、数字超出范围时，模块不再因此停用（UltiKits/UltiLogin#133）：
+
+- **启动服务器时：** 模块照常加载，玩家仍然必须登录。写错的键改用内置默认值，控制台对每个键输出一条警告，写明文件、键、
+  写的值和现在使用的值。
+- **执行 `/ul reload UltiLogin` 时：** 和以前一样拒绝这份文件，继续使用原来的设置。回复会列出每个写错的键，并说明下次启动会改用默认值。
+  只执行 `/ul reload` 时，回复中只有模块名，详细内容在控制台。
+- **不会改动你的文件。** 写错的值会原样保留，直到你改正。改正后执行 `/ul reload UltiLogin` 或重启即可。
+
+数字写成文字（例如 `login-timeout: abc`）或 `allowed-commands` 为空列表时，同样使用默认值，这类警告由 UltiTools-API 输出。
+整个文件不是合法的 YAML 时，其中所有设置都使用默认值，直到文件改正；控制台会写明文件和行号。
+
 ### Per-IP registration limit / 同一 IP 注册数限制
 
 `max-register-per-ip` ships as `0`, which means no limit. Many players can share one public IP address
