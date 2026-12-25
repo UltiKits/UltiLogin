@@ -5,6 +5,33 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Changed
+
+- `/regs` and `/recover` no longer make the server wait for the mail server. The player gets the result when the email
+  has been sent or has failed, and a new request or a code typed before that is answered with "still being sent" (#128).
+- `/regs` 和 `/recover` 不再让服务器等待邮件服务器响应。邮件发送成功或失败后玩家才收到结果；在此之前再次请求或输入验证码，
+  会提示邮件还在发送中（#128）。
+- The module now warns at start-up and after every reload when `password.min-length` is above `password.max-length`,
+  a setting with which no password is accepted in command mode. It still loads (#135).
+- `password.min-length` 大于 `password.max-length` 时，命令模式下任何密码都不会被接受；模块现在会在启动时和每次重载后输出警告，
+  但仍会加载（#135）。
+
+### Fixed
+
+- Verifying an email address no longer reports success or runs the reward commands when the account record was not
+  updated. The player is told that the address was not bound (#129).
+- 账号记录没有更新时，验证邮箱不再提示成功，也不再执行奖励命令；玩家会收到邮箱未绑定的提示（#129）。
+- Entries in `allowed-commands` now match in any letter case: `Login` allows `/login` (#130).
+- `allowed-commands` 中的条目现在不区分大小写：写成 `Login` 也会放行 `/login`（#130）。
+- When saving a web panel sign-in reports a storage error, the player now stays logged out and is asked to run `/panel`
+  again, instead of being logged in without a message (#137).
+- 网页面板登录在保存账号时出现存储错误，玩家现在保持未登录，并收到重新执行 `/panel` 的提示，不再毫无提示地登录（#137）。
+- The README now describes what UltiTools-API 7.8.0 and 7.9.0 write to the log for remote-console password resets and
+  verification emails (#136).
+- README 现在分别说明 UltiTools-API 7.8.0 和 7.9.0 对远程控制台重置密码和验证码邮件会记录哪些内容（#136）。
+
 ## [4.0.0] - 2026-12-24
 
 ### Upgrade notes
