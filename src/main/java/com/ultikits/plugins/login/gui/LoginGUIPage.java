@@ -25,7 +25,7 @@ import java.util.UUID;
  * - Digits 0-9
  * - Confirm button (green)
  * - Clear button (red)
- * - Exit button (orange)
+ * - Exit button (orange); while /login is allowed, the keypad then stays closed so that the player can type it
  *
  * @author wisdomme
  * @version 1.0.0
@@ -65,8 +65,11 @@ public final class LoginGUIPage extends CredentialGuiPage {
             updatePasswordDisplay();
         });
         setButton(EXIT_SLOT, createExitIcon(), () -> runOnNextTick(() -> {
+            loginService.dismissLoginKeypad(player.getUniqueId());
             player.closeInventory();
-            player.sendMessage(loginService.text(player, ConfigTextDefaults.LOGIN_PROMPT));
+            if (loginService.isLoginCommandAllowed()) {
+                player.sendMessage(loginService.text(player, ConfigTextDefaults.LOGIN_PROMPT));
+            }
         }));
         
         // Add password display
@@ -89,6 +92,10 @@ public final class LoginGUIPage extends CredentialGuiPage {
         // must not schedule a reopen of its own, regardless of what the state checks below would
         // otherwise say.
         if (loginService.isCredentialGuiTransitioning(uuid)) {
+            return;
+        }
+
+        if (loginService.isLoginKeypadDismissed(uuid)) {
             return;
         }
 
@@ -156,6 +163,9 @@ public final class LoginGUIPage extends CredentialGuiPage {
             passwordInput.setLength(0);
             updatePasswordDisplay();
             player.sendMessage(result.getMessage());
+            if (loginService.isLoginCommandAllowed() && !loginService.isLocked(player)) {
+                player.sendMessage(exitHint());
+            }
         }
     }
     
@@ -238,7 +248,9 @@ public final class LoginGUIPage extends CredentialGuiPage {
         if (meta != null) {
             meta.displayName(loginService.text(player, "login.gui.exit_button"));
             List<Component> lore = new ArrayList<>();
-            lore.add(loginService.text(player, "login.gui.login_exit_lore"));
+            if (loginService.isLoginCommandAllowed()) {
+                lore.add(exitHint());
+            }
             lore.add(loginService.text(player, "login.gui.login_exit_warning"));
             meta.lore(lore);
             glass.setItemMeta(meta);
@@ -247,6 +259,11 @@ public final class LoginGUIPage extends CredentialGuiPage {
         return glass;
     }
     
+    /** How to log in with a password the keypad cannot enter. */
+    private Component exitHint() {
+        return loginService.text(player, "login.gui.login_exit_lore", Arg.number("length", passwordLength));
+    }
+
     private void runOnNextTick(Runnable action) {
         loginService.scheduler().entity(player).run(whileViewing(action));
     }

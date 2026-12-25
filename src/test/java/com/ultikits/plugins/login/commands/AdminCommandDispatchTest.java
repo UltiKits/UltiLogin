@@ -3,6 +3,7 @@ package com.ultikits.plugins.login.commands;
 import com.ultikits.plugins.login.UltiLogin;
 import com.ultikits.plugins.login.config.LoginConfig;
 import com.ultikits.plugins.login.entity.AccountData;
+import com.ultikits.plugins.login.service.EmailVerificationService;
 import com.ultikits.plugins.login.service.LoginService;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
@@ -29,6 +30,7 @@ import static org.mockito.Mockito.verify;
 class AdminCommandDispatchTest {
     private static final String OLD_PASSWORD = "SyntheticOld7";
     @Autowired private LoginService service;
+    @Autowired private EmailVerificationService emailVerification;
     @Autowired private UltiLogin module;
     @Autowired private Messages messages;
 
@@ -123,7 +125,7 @@ class AdminCommandDispatchTest {
         assertThat(service.register(account, OLD_PASSWORD)).isTrue();
         server.dispatchCommand(admin, "logadmin help");
         var assertions = new MessageAssertions(messages);
-        for (String key : List.of("header", "reset", "forcelogin", "unregister", "info")) {
+        for (String key : List.of("header", "reset", "forcelogin", "unregister", "unbindemail", "info")) {
             assertions.assertMessage(admin, messages.key("login.help.admin_" + key));
         }
         assertThat(admin.nextComponentMessage()).isNull();
@@ -190,7 +192,7 @@ class AdminCommandDispatchTest {
         LoginService raced = spy(service);
         doReturn(false).when(raced).forceLogin(account);
         doReturn(false).when(raced).unregister(account.getUniqueId());
-        var command = new LoginAdminCommand(raced);
+        var command = new LoginAdminCommand(raced, emailVerification);
         var assertions = new MessageAssertions(messages);
         command.forceLogin(admin, account.getName());
         assertions.assertMessage(admin, messages.key("login.admin.force_login_failed"));

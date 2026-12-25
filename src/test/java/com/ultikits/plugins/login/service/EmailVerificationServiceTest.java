@@ -669,6 +669,7 @@ class EmailVerificationServiceTest {
         @DisplayName("Should succeed with correct code")
         void happyPath() throws Exception {
             addPendingRecovery(playerUuid, "user@example.com", "123456", System.currentTimeMillis());
+            storedVerifiedAddress();
 
             EmailVerificationService.RecoverVerifyResult result =
                     service.verifyRecoveryCode(player, "123456");
@@ -730,6 +731,7 @@ class EmailVerificationServiceTest {
         void storesVerifiedIp() throws Exception {
             addPendingRecovery(playerUuid, "user@example.com", "123456", System.currentTimeMillis());
             when(loginService.getPlayerIp(player)).thenReturn("192.168.1.1");
+            storedVerifiedAddress();
 
             service.verifyRecoveryCode(player, "123456");
 
@@ -738,6 +740,13 @@ class EmailVerificationServiceTest {
             @SuppressWarnings("unchecked")
             Map<UUID, String> verified = (Map<UUID, String>) verifiedField.get(service);
             assertThat(verified.get(playerUuid)).isEqualTo("192.168.1.1");
+        }
+
+        private void storedVerifiedAddress() {
+            AccountData account = UltiLoginTestHelper.createSampleAccount(playerUuid, "TestPlayer", "hash", "salt");
+            account.setEmail("user@example.com");
+            account.setEmailVerified(true);
+            when(loginService.getAccount(playerUuid)).thenReturn(account);
         }
     }
 

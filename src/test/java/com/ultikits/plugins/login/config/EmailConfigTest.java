@@ -68,8 +68,7 @@ class EmailConfigTest {
         void rewardCommands() {
             EmailConfig config = new EmailConfig();
             assertThat(config.getRewardCommands())
-                    .hasSize(1)
-                    .contains("givemoney %player% 500");
+                    .containsExactly("eco give %player% 500");
         }
     }
 

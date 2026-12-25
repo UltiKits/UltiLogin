@@ -3,7 +3,6 @@ package com.ultikits.plugins.login.config;
 import java.util.Arrays;
 import java.util.List;
 
-import com.ultikits.ultitools.abstracts.AbstractConfigEntity;
 import com.ultikits.ultitools.annotations.ConfigEntity;
 import com.ultikits.ultitools.annotations.ConfigEntry;
 import com.ultikits.ultitools.annotations.config.NotEmpty;
@@ -21,7 +20,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @ConfigEntity(LoginConfig.CONFIG_FILE)
-public class LoginConfig extends AbstractConfigEntity {
+public class LoginConfig extends DefaultingConfigEntity {
 
     /**
      * This entity's file, relative to the module's folder. The one place the path is written: the

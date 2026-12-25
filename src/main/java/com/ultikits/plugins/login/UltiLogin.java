@@ -1,5 +1,6 @@
 package com.ultikits.plugins.login;
 
+import com.ultikits.plugins.login.config.DefaultingConfigEntity;
 import com.ultikits.plugins.login.config.LoginConfig;
 import com.ultikits.plugins.login.config.RemovedConfigKeys;
 import com.ultikits.plugins.login.logging.CloudSensitiveCommands;
@@ -67,6 +68,7 @@ public class UltiLogin extends UltiToolsPlugin {
         // Deleting a key from LoginConfig does nothing to the operator's existing file, so tell
         // them about any key this version no longer reads (UltiKits/UltiLogin#23).
         warnAboutRemovedConfigKeys();
+        warnAboutReplacedConfigValues();
         warnAboutUnusableLockoutType();
         warnAboutContradictingPasswordLengths();
         return true;
@@ -90,6 +92,8 @@ public class UltiLogin extends UltiToolsPlugin {
      */
     @Override
     protected void onUnregister() {
+        // Otherwise the framework reports the defaults used for wrong values as changes that were never saved.
+        getConfigs(DefaultingConfigEntity.class).forEach(DefaultingConfigEntity::restoreValuesAsRead);
         String problem = PasswordLogFilterInstaller.uninstall();
         if (problem != null) {
             getLogger().warn(logText("login.log.password_filter_removal_failed", Arg.string("reason", problem)));
@@ -117,6 +121,15 @@ public class UltiLogin extends UltiToolsPlugin {
         if (problem != null) {
             getLogger().warn(logText("login.log.password_filter_unavailable", Arg.string("reason", problem)));
         }
+    }
+
+    /**
+     * Names every configuration value that is out of range or empty and was replaced by its built-in default
+     * (UltiKits/UltiLogin#133). Start-up only: a reload with such a value is refused as a whole.
+     */
+    private void warnAboutReplacedConfigValues() {
+        getConfigs(DefaultingConfigEntity.class)
+                .forEach(config -> config.warnAboutReplacedValues(getLogger()::warn, messages));
     }
 
     /**

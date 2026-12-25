@@ -6,6 +6,7 @@ import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
@@ -68,6 +69,11 @@ public enum ConfigTextDefaults {
         this.value = value;
         this.key = key;
         this.legacyDefaults = List.of(legacyDefaults);
+    }
+
+    /** Whether {@code value} is a text this module ships, which players see in their own language. */
+    public static boolean isShipped(Object value) {
+        return Arrays.stream(values()).anyMatch(text -> text.legacyDefaults.contains(value));
     }
 
     public Component render(LoginConfig config, Messages messages, Audience recipient, Arg... args) {

@@ -2,6 +2,7 @@ package com.ultikits.plugins.login.commands;
 
 import com.ultikits.plugins.login.config.ConfigTextDefaults;
 import com.ultikits.plugins.login.entity.AccountData;
+import com.ultikits.plugins.login.service.EmailVerificationService;
 import com.ultikits.plugins.login.service.LoginService;
 import com.ultikits.ultitools.abstracts.command.BaseCommandExecutor;
 import com.ultikits.ultitools.annotations.command.*;
@@ -20,6 +21,7 @@ import java.util.UUID;
  * - /logadmin reset <player> [password] - Reset player password
  * - /logadmin forcelogin <player> - Force login a player
  * - /logadmin unregister <player> - Delete player account
+ * - /logadmin unbindemail <player> - Clear the email address bound to a player's account
  * - /logadmin info <player> - Show player account info
  *
  * @author wisdomme
@@ -34,9 +36,11 @@ import java.util.UUID;
 public class LoginAdminCommand extends BaseCommandExecutor {
 
     private final LoginService loginService;
+    private final EmailVerificationService verificationService;
 
-    public LoginAdminCommand(LoginService loginService) {
+    public LoginAdminCommand(LoginService loginService, EmailVerificationService verificationService) {
         this.loginService = loginService;
+        this.verificationService = verificationService;
     }
     
     /**
@@ -145,6 +149,26 @@ public class LoginAdminCommand extends BaseCommandExecutor {
     }
     
     /**
+     * Clear the email address bound to a player's account, which stays as it is otherwise.
+     */
+    @CmdMapping(format = "unbindemail <player>")
+    public void unbindEmail(@CmdSender CommandSender sender, @CmdParam("player") String playerName) {
+        // Find account
+        AccountData account = loginService.getAccountByName(playerName);
+        if (account == null) {
+            accountNotFound(sender, playerName);
+            return;
+        }
+
+        String reply = switch (verificationService.clearBoundEmail(account, sender.getName())) {
+            case CLEARED -> "login.admin.email_unbound";
+            case NOT_BOUND -> "login.admin.email_not_bound";
+            case FAILED -> "login.admin.email_unbind_failed";
+        };
+        sender.sendMessage(loginService.text(sender, reply, Arg.string("player", playerName)));
+    }
+
+    /**
      * Show player account info.
      */
     @CmdMapping(format = "info <player>")
@@ -162,7 +186,7 @@ public class LoginAdminCommand extends BaseCommandExecutor {
         field(sender, "login.info.register_ip", account.getRegisterIp());
         field(sender, "login.info.last_ip", account.getLastIp());
         field(sender, "login.info.login_count", account.getLoginCount());
-        Component email = account.getEmail() == null
+        Component email = account.getEmail() == null || account.getEmail().isEmpty()
                 ? loginService.text(sender, "login.info.email_not_bound") : Component.text(account.getEmail());
         sender.sendMessage(loginService.text(sender, "login.info.email", Arg.component("value", email)));
         Component verification = loginService.text(sender, account.isEmailVerified()
@@ -186,6 +210,7 @@ public class LoginAdminCommand extends BaseCommandExecutor {
         sender.sendMessage(loginService.text(sender, "login.help.admin_reset"));
         sender.sendMessage(loginService.text(sender, "login.help.admin_forcelogin"));
         sender.sendMessage(loginService.text(sender, "login.help.admin_unregister"));
+        sender.sendMessage(loginService.text(sender, "login.help.admin_unbindemail"));
         sender.sendMessage(loginService.text(sender, "login.help.admin_info"));
     }
 

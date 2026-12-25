@@ -1022,7 +1022,8 @@ class LoginServicePanelTest {
 
             service.onPlayerJoin(player);
 
-            Component prompt = service.text(player, ConfigTextDefaults.LOGIN_PROMPT_GUI);
+            Component prompt = service.text(player, ConfigTextDefaults.LOGIN_PROMPT_GUI,
+                    Arg.number("length", config.getGuiPasswordLength()));
             verify(player).sendMessage(prompt);
             assertMessage("login_no_game_password_backup", 0);
         }

@@ -59,6 +59,7 @@ class UpgradedCatalogueColourTest {
         var expected = List.of("&e/logadmin reset <玩家> [密码]&f - 重置玩家密码",
                 "&e/logadmin forcelogin <玩家>&f - 强制登录玩家",
                 "&e/logadmin unregister <玩家>&f - 删除玩家账号",
+                "&e/logadmin unbindemail <玩家>&f - 清除玩家绑定的邮箱",
                 "&e/logadmin info <玩家>&f - 查看玩家账号信息");
         for (String line : expected) {
             assertThat(legacy.serialize(player.nextComponentMessage())).isEqualTo(line);

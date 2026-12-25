@@ -4,6 +4,7 @@ import com.ultikits.plugins.login.config.EmailConfig;
 import com.ultikits.plugins.login.entity.AccountData;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.annotations.Scheduled;
+import com.ultikits.ultitools.exceptions.DataAccessException;
 import com.ultikits.ultitools.interfaces.DataOperator;
 import com.ultikits.ultitools.services.EmailService;
 
@@ -65,6 +66,9 @@ public class EmailVerificationService {
     // it is only read and changed on the server thread.
     private final Set<UUID> sending = ConcurrentHashMap.newKeySet();
 
+    // Players whose bound address was cleared while a mail was being sent: that mail's code must never become usable.
+    private final Set<UUID> voidedMails = ConcurrentHashMap.newKeySet();
+
     // Recovery verified players: playerUUID -> verified IP (for IP restriction)
     private final Map<UUID, String> recoveryVerified = new ConcurrentHashMap<>();
 
@@ -123,7 +127,7 @@ public class EmailVerificationService {
         String emailLower = email.toLowerCase();
         return sendCode(svc, uuid, emailLower, pendingBinds,
                 new BindResult(true, "login.email.bind_prompt", Arg.string("email", emailLower)),
-                new BindResult(false, "login.email.send_failed"));
+                new BindResult(false, "login.email.send_failed"), new BindResult(false, "login.email.no_pending"));
     }
 
     /**
@@ -132,10 +136,12 @@ public class EmailVerificationService {
      * usable.
      *
      * @param pending where the code waits to be entered
-     * @return completed on the server thread with {@code sentResult} or {@code failedResult}
+     * @return completed on the server thread with {@code sentResult}, {@code failedResult}, or {@code voidedResult}
+     *         when the bound address was cleared while the mail was being sent
      */
     private <R> CompletableFuture<R> sendCode(EmailService svc, UUID uuid, String email,
-                                              Map<UUID, PendingVerification> pending, R sentResult, R failedResult) {
+                                              Map<UUID, PendingVerification> pending, R sentResult, R failedResult,
+                                              R voidedResult) {
         String code = svc.generateVerificationCode(emailConfig.getCodeLength());
         int expiryMinutes = emailConfig.getCodeExpirySeconds() / 60;
         String serverName = Bukkit.getServer().getName();
@@ -154,6 +160,7 @@ public class EmailVerificationService {
             try {
                 loginService.scheduler().global().run(() -> {
                     sending.remove(uuid);
+                    boolean voided = voidedMails.remove(uuid);
                     if (error != null) {
                         // The type only: the text of a mail error can name the address.
                         Throwable cause = error instanceof CompletionException && error.getCause() != null
@@ -166,8 +173,12 @@ public class EmailVerificationService {
                         return;
                     }
                     long now = System.currentTimeMillis();
-                    pending.put(uuid, new PendingVerification(email, code, now));
                     lastSendTime.put(uuid, now);
+                    if (voided) {
+                        answer.complete(voidedResult);
+                        return;
+                    }
+                    pending.put(uuid, new PendingVerification(email, code, now));
                     answer.complete(sentResult);
                 });
             } catch (RejectedExecutionException unloaded) {
@@ -179,7 +190,7 @@ public class EmailVerificationService {
 
     private BindResult validateEmailBind(UUID uuid, String email) {
         AccountData account = loginService.getAccount(uuid);
-        if (account != null && account.isEmailVerified() && account.getEmail() != null && !account.getEmail().isEmpty()) {
+        if (account != null && account.isEmailVerified() && hasAddress(account)) {
             return new BindResult(false, "login.email.already_bound", Arg.string("email", account.getEmail()));
         }
         if (!EMAIL_PATTERN.matcher(email).matches()) {
@@ -260,13 +271,18 @@ public class EmailVerificationService {
             return new VerifyResult(false, "login.email.code_invalid", Arg.number("count", remaining));
         }
 
+        if (pending.boundBefore == null) {
+            // Kept with the code: a first write that reported an error may have been saved, and then hides this.
+            AccountData account = loginService.getAccount(uuid);
+            pending.boundBefore = account != null && "".equals(account.getEmail());
+        }
         if (!storeVerifiedEmail(uuid, pending.email)) {
             pendingBinds.remove(uuid);
             return new VerifyResult(false, "login.email.bind_failed");
         }
 
-        // Execute rewards if enabled
-        if (emailConfig.isRewardEnabled() && emailConfig.getRewardCommands() != null) {
+        // Execute rewards if enabled, but not again for an account whose address was cleared (see clearBoundEmail)
+        if (!pending.boundBefore && emailConfig.isRewardEnabled() && emailConfig.getRewardCommands() != null) {
             executeRewards(player);
         }
 
@@ -295,6 +311,54 @@ public class EmailVerificationService {
         return AccountWrites.update(dataOperator, plugin.getLogger(), account, failureLine, rowGone);
     }
 
+    // ==================== Clearing A Bound Address ====================
+
+    /** What {@link #clearBoundEmail} did. */
+    public enum ClearResult { CLEARED, NOT_BOUND, FAILED }
+
+    /**
+     * Removes the address bound to an account and changes nothing else in it. Call it on the server thread.
+     * <p>
+     * No code mailed before works afterwards, including one whose mail is still being sent. The row keeps an empty
+     * address instead of none: that is how a later binding is known not to be the account's first.
+     *
+     * @param account  the account row, as read
+     * @param operator who asked for it, for the console line
+     * @return {@link ClearResult#FAILED} (logged) when the row no longer exists or the storage reported an error
+     */
+    public ClearResult clearBoundEmail(AccountData account, String operator) {
+        if (!hasAddress(account)) {
+            return ClearResult.NOT_BOUND;
+        }
+        UUID uuid = UUID.fromString(account.getPlayerUuid());
+        // Before the write: a write that reports an error may still have been saved.
+        pendingBinds.remove(uuid);
+        pendingRecoveries.remove(uuid);
+        recoveryVerified.remove(uuid);
+        if (sending.contains(uuid)) {
+            voidedMails.add(uuid);
+        }
+        account.setEmail("");
+        account.setEmailVerified(false);
+        String failureLine = loginService.logText("login.log.account_email_update_failed");
+        try {
+            if (!AccountWrites.update(dataOperator, plugin.getLogger(), account, failureLine,
+                    loginService.logText("login.log.account_row_gone"))) {
+                return ClearResult.FAILED;
+            }
+        } catch (DataAccessException e) {
+            plugin.getLogger().error(failureLine + ": " + e.getMessage());
+            return ClearResult.FAILED;
+        }
+        plugin.getLogger().info(loginService.logText("login.log.email_unbound",
+                Arg.string("operator", operator), Arg.string("player", account.getPlayerName())));
+        return ClearResult.CLEARED;
+    }
+
+    private static boolean hasAddress(AccountData account) {
+        return account.getEmail() != null && !account.getEmail().isEmpty();
+    }
+
     // ==================== Password Recovery Flow ====================
 
     /**
@@ -318,8 +382,7 @@ public class EmailVerificationService {
 
         // Check has bound + verified email
         AccountData account = loginService.getAccount(uuid);
-        if (account == null || !account.isEmailVerified()
-                || account.getEmail() == null || account.getEmail().isEmpty()) {
+        if (account == null || !account.isEmailVerified() || !hasAddress(account)) {
             return refuseRecovery("login.recover.no_email");
         }
         if (sending.contains(uuid)) {
@@ -338,7 +401,7 @@ public class EmailVerificationService {
 
         return sendCode(svc, uuid, account.getEmail(), pendingRecoveries,
                 new RecoverResult(true, "login.recover.email_sent"),
-                new RecoverResult(false, "login.email.send_failed"));
+                new RecoverResult(false, "login.email.send_failed"), new RecoverResult(false, "login.recover.no_email"));
     }
 
     private static CompletableFuture<RecoverResult> refuseRecovery(String messageKey, Arg... arguments) {
@@ -381,6 +444,13 @@ public class EmailVerificationService {
             }
             int remaining = emailConfig.getMaxAttempts() - pending.attempts;
             return new RecoverVerifyResult(false, "login.email.code_invalid", Arg.number("count", remaining));
+        }
+
+        // Another server on the same database can have cleared or changed the address since the mail was sent.
+        AccountData account = loginService.getAccount(uuid);
+        if (account == null || !account.isEmailVerified() || !pending.email.equals(account.getEmail())) {
+            pendingRecoveries.remove(uuid);
+            return new RecoverVerifyResult(false, "login.recover.no_email");
         }
 
         // Store verified IP for IP restriction
@@ -473,9 +543,27 @@ public class EmailVerificationService {
         }
         for (String command : emailConfig.getRewardCommands()) {
             String resolved = command.replace("%player%", player.getName());
-            loginService.scheduler().global().run(() ->
-                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), resolved));
+            loginService.scheduler().global().run(() -> runReward(player.getName(), resolved));
         }
+    }
+
+    /** Runs one reward command and reports one that does not exist or that threw; never by its arguments. */
+    private void runReward(String playerName, String command) {
+        String warning;
+        String error = "";
+        try {
+            // false only when no such command is registered; what a command itself reports is not visible here
+            if (Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command)) {
+                return;
+            }
+            warning = "login.log.reward_command_missing";
+        } catch (RuntimeException e) {
+            warning = "login.log.reward_command_failed";
+            error = (e.getCause() == null ? e : e.getCause()).getClass().getSimpleName();
+        }
+        plugin.getLogger().warn(loginService.logText(warning, Arg.string("file", emailConfig.getConfigFilePath()),
+                Arg.string("key", "reward.commands"), Arg.string("value", command.trim().split(" ")[0]),
+                Arg.string("player", playerName), Arg.string("error", error)));
     }
 
     // ==================== Inner Classes ====================
@@ -485,6 +573,8 @@ public class EmailVerificationService {
         final String code;
         final long createdAt;
         int attempts;
+        /** Whether the account's address was cleared before this bind; decided when the right code is first entered. */
+        Boolean boundBefore;
 
         PendingVerification(String email, String code, long createdAt) {
             this.email = email;
