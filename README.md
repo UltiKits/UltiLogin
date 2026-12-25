@@ -51,7 +51,22 @@ UltiLogin 是 UltiTools 插件系统的登录验证模块，为 Minecraft 服务
 | `/logadmin reset <玩家> [密码]` | `ultilogin.admin` | 重置玩家密码 |
 | `/logadmin forcelogin <玩家>` | `ultilogin.admin` | 强制登录玩家 |
 | `/logadmin unregister <玩家>` | `ultilogin.admin` | 删除玩家账号 |
+| `/logadmin unbindemail <玩家>` | `ultilogin.admin` | 清除玩家绑定的邮箱，不删除账号；玩家可在线或离线，也可在控制台执行 / clear a player's bound email address without deleting the account; the player may be online or offline, and the console can run it |
 | `/logadmin info <玩家>` | `ultilogin.admin` | 查看玩家账号信息 |
+
+### 清除玩家绑定的邮箱 / Clearing a bound email address
+
+玩家绑定的邮箱不能用了，或当初绑错了，可以由管理员执行 `/logadmin unbindemail <玩家>` 清除，玩家再用 `/regs <新邮箱>` 绑定。
+密码、注册信息和当前登录状态不变。清除前发出的绑定验证码和找回验证码随即作废，包括正在发送的那一封。
+玩家自己不能解绑。清除后再绑定，不会再次发放绑定奖励（`reward.enabled`）；即使首次绑定时奖励是关闭的，也不会补发。
+控制台会记录谁清除了谁的邮箱，不记录邮箱地址。
+
+When a player's bound address no longer works, or was the wrong one, an administrator can clear it with
+`/logadmin unbindemail <player>`; the player then binds a new one with `/regs <new address>`. The password, the
+registration details and the current login stay as they are. Binding and recovery codes sent before that stop working,
+including one whose email is still being sent. Players cannot remove an address themselves. Binding again after that
+does not pay the binding reward (`reward.enabled`) again, nor does it pay a reward that was switched off at the first
+binding. The console records who cleared whose address, without the address.
 
 ## Web panel sign-in (`/panel`) / 网页面板登录
 
@@ -564,7 +579,7 @@ UltiLogin 启用期间会在服务器日志（Log4j 根日志器）上挂一个�
 - 登录前操作限制
 - GUI 数字键盘登录模式（`gui-mode.enabled`）
 - 登录失败保护机制（IP/UUID 封禁）
-- 管理员命令（reset/forcelogin/unregister/info）
+- 管理员命令（reset/forcelogin/unregister/unbindemail/info）
 - 密码验证逻辑支持 GUI/命令模式切换
 - 邮箱绑定（`/regs`）与密码找回（`/recover`，使用 UltiTools-API 提供的 EmailService）
 - 中英文语言文件

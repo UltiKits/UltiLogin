@@ -7,6 +7,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `/logadmin unbindemail <player>` clears the email address bound to a player's account and leaves the rest of the
+  account as it is, so that the player can bind a new address with `/regs`. It works for online and offline players and
+  from the console. Codes sent to the old address stop working, binding again pays no second binding reward, and the
+  console records who cleared whose address (#131).
+- 新增 `/logadmin unbindemail <玩家>`：清除玩家账号绑定的邮箱，账号的其他内容不变，玩家可以再用 `/regs` 绑定新邮箱。
+  玩家在线或离线都可以，也可以在控制台执行。发到旧邮箱的验证码随即作废，再次绑定不会重复发放绑定奖励，
+  控制台会记录谁清除了谁的邮箱（#131）。
+
 ### Fixed
 
 - An empty text or an out-of-range number in `login.yml` or `email.yml` no longer stops the module at the next start.

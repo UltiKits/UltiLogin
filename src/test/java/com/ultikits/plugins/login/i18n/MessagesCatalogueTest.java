@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class MessagesCatalogueTest {
     private static final Pattern KEY = Pattern.compile("login(?:\\.[a-z_]+)+");
     private static final Pattern PARAMETER = Pattern.compile("(?<!\\\\)<(count|current|default|email|error|file|"
-            + "framework|key|length|max|min|password|player|reason|server|time|total|url|value)>");
+            + "framework|key|length|max|min|operator|password|player|reason|server|time|total|url|value)>");
     private static final Pattern LEGACY_COLOUR = Pattern.compile("(?i)§|&[0-9a-fk-or](?![a-z])");
 
     @Autowired private Messages messages;
