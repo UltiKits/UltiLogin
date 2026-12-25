@@ -221,6 +221,25 @@ class LoginConfigCommentsTest {
         assertThat(read("config/login.yml")).as("the second start").isEqualTo(afterFirst);
     }
 
+    @Test
+    @DisplayName("an upgrade: the reward comment of either language is replaced, the operator's reward commands stay (#132)")
+    void upgradeRefreshesTheRewardCommentAndKeepsTheCommands() throws IOException {
+        for (String oldComment : List.of("绑定奖励命令（%player% 替换为玩家名）",
+                "Commands run as the binding reward (%player% is replaced with the player name)")) {
+            generateFreshFiles("en");
+            var old = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file("config/email.yml"));
+            old.set("reward.commands", Arrays.asList("givemoney %player% 500"));
+            old.setComments("reward.commands", Arrays.asList(oldComment));
+            old.save(file("config/email.yml"));
+
+            EmailConfig loaded = files.load(new EmailConfig());
+
+            assertComments(read("config/email.yml"), EMAIL_KEYS, "en");
+            assertThat(loaded.getRewardCommands()).containsExactly("givemoney %player% 500");
+            assertThat(read("config/email.yml")).contains("givemoney %player% 500").doesNotContain("eco give %player%");
+        }
+    }
+
     /** A value of the type the key holds, the module's own default. */
     private static Object defaultOf(String path) {
         LoginConfig defaults = new LoginConfig();

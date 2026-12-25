@@ -543,9 +543,27 @@ public class EmailVerificationService {
         }
         for (String command : emailConfig.getRewardCommands()) {
             String resolved = command.replace("%player%", player.getName());
-            loginService.scheduler().global().run(() ->
-                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), resolved));
+            loginService.scheduler().global().run(() -> runReward(player.getName(), resolved));
         }
+    }
+
+    /** Runs one reward command and reports one that does not exist or that threw; never by its arguments. */
+    private void runReward(String playerName, String command) {
+        String warning;
+        String error = "";
+        try {
+            // false only when no such command is registered; what a command itself reports is not visible here
+            if (Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command)) {
+                return;
+            }
+            warning = "login.log.reward_command_missing";
+        } catch (RuntimeException e) {
+            warning = "login.log.reward_command_failed";
+            error = (e.getCause() == null ? e : e.getCause()).getClass().getSimpleName();
+        }
+        plugin.getLogger().warn(loginService.logText(warning, Arg.string("file", emailConfig.getConfigFilePath()),
+                Arg.string("key", "reward.commands"), Arg.string("value", command.trim().split(" ")[0]),
+                Arg.string("player", playerName), Arg.string("error", error)));
     }
 
     // ==================== Inner Classes ====================

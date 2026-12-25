@@ -27,6 +27,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - GUI 模式下，登录键盘会告诉密码无法用键盘输入的玩家该怎么做：点退出，再输入 `/login <密码>`。聊天提示、退出按钮和输错后的
   提示都会写明。点退出后键盘不再于半秒后重新弹出，直到玩家重新进服或密码被重置；玩家仍未登录，登录超时后仍会被踢出。
   按 Esc 关闭键盘时，仍会重新弹出（#134）。
+- The default binding reward in a newly generated `email.yml` is now `eco give %player% 500`, the command of the
+  UltiEconomy module. **Existing servers are not changed**: if your `email.yml` still has `givemoney %player% 500` and no
+  plugin on your server provides `givemoney`, edit that line yourself, then run `/ul reload UltiLogin` (#132).
+- 新生成的 `email.yml` 中，默认绑定奖励改为 `eco give %player% 500`，这是 UltiEconomy 模块的命令。**已有服务器的配置不会自动修改**：
+  如果你的 `email.yml` 里仍是 `givemoney %player% 500`，而服务器上没有插件提供 `givemoney`，请自己改这一行，
+  再执行 `/ul reload UltiLogin`（#132）。
 
 ### Fixed
 
@@ -37,6 +43,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `login.yml` 或 `email.yml` 中留空的文字或超出范围的数字，不再让模块在下次启动时停用。写错的键改用内置默认值，控制台会写明
   键名、写的值和现在使用的值，文件不会被改动。重载时仍会拒绝这样的文件并继续使用原来的设置，提示中现在会列出写错的键，
   并说明下次启动会怎样处理（#133）。
+- A binding reward command that does not exist on the server is no longer skipped silently. The address is still bound,
+  and the console shows one warning with the command, the `reward.commands` key and the player who did not get the
+  reward; a command that ends with an error gets one line too (#132).
+- 服务器上不存在的绑定奖励命令不再被悄悄跳过：邮箱照常绑定，控制台会输出一条警告，写明是哪条命令、配置键 `reward.commands`
+  和没有得到奖励的玩家；命令执行出错时也会输出一条（#132）。
 
 ## [4.0.1] - 2026-12-25
 

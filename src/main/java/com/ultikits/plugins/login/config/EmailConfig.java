@@ -63,8 +63,11 @@ public class EmailConfig extends DefaultingConfigEntity {
     @ConfigEntry(path = "reward.enabled", comment = "{login.config.comment.email.reward.enabled}")
     private boolean rewardEnabled = false;
 
-    @ConfigEntry(path = "reward.commands", comment = "{login.config.comment.email.reward.commands}")
-    private List<String> rewardCommands = Arrays.asList("givemoney %player% 500");
+    // The default reaches only a file without this key; an existing value is never rewritten (UltiKits/UltiLogin#132).
+    @ConfigEntry(path = "reward.commands", comment = "{login.config.comment.email.reward.commands}",
+            previousComments = {"Commands run as the binding reward (%player% is replaced with the player name)",
+                    "绑定奖励命令（%player% 替换为玩家名）"})
+    private List<String> rewardCommands = Arrays.asList("eco give %player% 500");
 
     public EmailConfig() {
         super("config/email.yml");

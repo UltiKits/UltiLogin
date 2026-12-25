@@ -209,7 +209,7 @@
   "login_config_comment_email_domain_blacklist": "Blocked email domains (disposable email services)",
   "login_config_comment_email_max_accounts_per_email": "Maximum accounts that can be bound to one email address",
   "login_config_comment_email_reward_enabled": "Enable the reward for binding an email address",
-  "login_config_comment_email_reward_commands": "Commands run as the binding reward (%player% is replaced with the player name)",
+  "login_config_comment_email_reward_commands": "Commands run as the binding reward (%player% is replaced with the player name). The default, eco give, needs the UltiEconomy module",
   "log_equipment_swap_hook_unavailable": "Dedicated equipment-slot-swap login protection hook is unavailable: this server does not provide PlayerSwapWithEquipmentSlotEvent. Other available login protections remain active; ordinary right-click equipment use is still blocked by the core interaction protection.",
   "log_mount_hook_unavailable": "Mount login protection hook is unavailable: this server provides neither a usable org.bukkit.event.entity.EntityMountEvent nor org.spigotmc.event.entity.EntityMountEvent. Other available login protections remain active.",
   "log_pick_item_hook_unavailable": "Item-pick login protection hook is unavailable: this server does not provide a usable PlayerPickItemEvent, and no equivalent older hook covers item picking. Other available login protections remain active.",
