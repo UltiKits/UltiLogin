@@ -24,14 +24,16 @@ UltiLogin 4.0.2 需要 UltiTools-API 7.8.0 或更高版本。从 4.0.0 以前的
 
 ### Check after updating / 升级后请检查
 
-- An existing `email.yml` is not changed. If its binding reward is still `givemoney %player% 500` and no plugin on your
-  server provides `givemoney`, change that line yourself, then run `/ul reload UltiLogin` (#132).
-- 已有的 `email.yml` 不会自动修改。如果其中的绑定奖励仍是 `givemoney %player% 500`，而服务器上没有插件提供 `givemoney`，
-  请自己改这一行，再执行 `/ul reload UltiLogin`（#132）。
-- If a wrong value in `login.yml` or `email.yml` kept the module from starting before, it now starts and uses the
-  built-in default for that key. Look for the keys listed in the console and correct them in the file (#133).
-- 如果以前因为 `login.yml` 或 `email.yml` 中的值写错而导致模块停用，升级后模块会启用，写错的键改用内置默认值。
-  请查看控制台列出的键，并在文件中改正（#133）。
+- The reward commands in an existing `email.yml` are not changed; only the default comment above them is updated at the
+  first start. If the file still has `givemoney %player% 500` and no plugin on your server provides `givemoney`, change
+  that line yourself, then run `/ul reload UltiLogin` (#132).
+- 已有 `email.yml` 中的奖励命令不会自动修改，只有它上方的默认注释会在首次启动时更新。如果文件里仍是 `givemoney %player% 500`，
+  而服务器上没有插件提供 `givemoney`，请自己改这一行，再执行 `/ul reload UltiLogin`（#132）。
+- If an empty text or an out-of-range number in `login.yml` or `email.yml` kept the module from starting before, it now
+  starts and uses the built-in default for that key. Look for the keys listed in the console and correct them in the
+  file; the new values apply after `/ul reload UltiLogin` or a restart (#133).
+- 如果以前因为 `login.yml` 或 `email.yml` 中文字留空或数字超出范围而导致模块停用，升级后模块会启用，写错的键改用内置默认值。
+  请查看控制台列出的键，并在文件中改正；改完执行 `/ul reload UltiLogin` 或重启后生效（#133）。
 
 ### Added
 
@@ -46,34 +48,41 @@ UltiLogin 4.0.2 需要 UltiTools-API 7.8.0 或更高版本。从 4.0.0 以前的
 ### Changed
 
 - In GUI mode the login keypad now tells players whose password it cannot enter what to do: click Exit, then type
-  `/login <password>`. The chat prompt, the Exit button and the reply to a wrong try say so. After Exit the keypad stays
-  closed until the player joins again or their password is reset, instead of coming back after half a second; the player
-  is still not logged in and is still kicked when the login timeout ends. Closing the keypad with Esc still brings it
-  back, and so does Exit when `allowed-commands` does not contain `login` (#134).
-- GUI 模式下，登录键盘会告诉密码无法用键盘输入的玩家该怎么做：点退出，再输入 `/login <密码>`。聊天提示、退出按钮和输错后的
-  提示都会写明。点退出后键盘不再于半秒后重新弹出，直到玩家重新进服或密码被重置；玩家仍未登录，登录超时后仍会被踢出。
-  按 Esc 关闭键盘时，仍会重新弹出；`allowed-commands` 中没有 `login` 时，点退出也会重新弹出（#134）。
+  `/login <password>`. The built-in chat prompt, the Exit button and the reply to a wrong try say so; if you changed
+  `messages.login-prompt-gui` yourself, the chat prompt keeps your text. After Exit the keypad stays closed until the
+  player joins again or their password is reset, instead of coming back after half a second; the player is still not
+  logged in and is still kicked when the login timeout ends. Closing the keypad with Esc still brings it back. When
+  `allowed-commands` does not contain `login`, these texts do not mention the command and Exit brings the keypad back
+  too (#134).
+- GUI 模式下，登录键盘会告诉密码无法用键盘输入的玩家该怎么做：点退出，再输入 `/login <密码>`。内置的聊天提示、退出按钮和输错后的
+  提示都会写明；自己改过 `messages.login-prompt-gui` 的服务器，聊天提示保持自己的文字。点退出后键盘不再于半秒后重新弹出，
+  直到玩家重新进服或密码被重置；玩家仍未登录，登录超时后仍会被踢出。按 Esc 关闭键盘时，仍会重新弹出。
+  `allowed-commands` 中没有 `login` 时，这些提示不会提到该命令，点退出后键盘也会重新弹出（#134）。
 - The default binding reward in a newly generated `email.yml` is now `eco give %player% 500`, the command of the
-  UltiEconomy module. **Existing servers are not changed**: if your `email.yml` still has `givemoney %player% 500` and no
-  plugin on your server provides `givemoney`, edit that line yourself, then run `/ul reload UltiLogin` (#132).
-- 新生成的 `email.yml` 中，默认绑定奖励改为 `eco give %player% 500`，这是 UltiEconomy 模块的命令。**已有服务器的配置不会自动修改**：
-  如果你的 `email.yml` 里仍是 `givemoney %player% 500`，而服务器上没有插件提供 `givemoney`，请自己改这一行，
+  UltiEconomy module. **The reward commands in an existing `email.yml` are not changed**: if yours still has
+  `givemoney %player% 500` and no plugin on your server provides `givemoney`, edit that line yourself, then run
+  `/ul reload UltiLogin` (#132).
+- 新生成的 `email.yml` 中，默认绑定奖励改为 `eco give %player% 500`，这是 UltiEconomy 模块的命令。**已有 `email.yml` 中的奖励命令不会自动修改**：
+  如果其中仍是 `givemoney %player% 500`，而服务器上没有插件提供 `givemoney`，请自己改这一行，
   再执行 `/ul reload UltiLogin`（#132）。
 
 ### Fixed
 
 - An empty text or an out-of-range number in `login.yml` or `email.yml` no longer stops the module at the next start.
   The key uses its built-in default, the console names each wrong key, the value written and what is used instead, and
-  the file is not changed. A reload still refuses such a file and keeps the settings in use; its message now names the
-  keys and says what the next start would do (#133).
+  the wrong value stays in the file as you wrote it. A reload still refuses such a file and keeps that file's settings
+  in use; the console and the reply to `/ul reload UltiLogin` now name the keys and say what the next start would
+  do (#133).
 - `login.yml` 或 `email.yml` 中留空的文字或超出范围的数字，不再让模块在下次启动时停用。写错的键改用内置默认值，控制台会写明
-  键名、写的值和现在使用的值，文件不会被改动。重载时仍会拒绝这样的文件并继续使用原来的设置，提示中现在会列出写错的键，
-  并说明下次启动会怎样处理（#133）。
+  键名、写的值和现在使用的值，写错的值会原样留在文件里。重载时仍会拒绝这样的文件，并继续使用该文件原来的设置；
+  控制台和 `/ul reload UltiLogin` 的回复现在会列出写错的键，并说明下次启动会怎样处理（#133）。
 - A binding reward command that does not exist on the server is no longer skipped silently. The address is still bound,
   and the console shows one warning with the command, the `reward.commands` key and the player who did not get the
-  reward; a command that ends with an error gets one line too (#132).
+  reward; a command that throws an exception gets one line too. A command that runs but only replies that it failed is
+  not detected (#132).
 - 服务器上不存在的绑定奖励命令不再被悄悄跳过：邮箱照常绑定，控制台会输出一条警告，写明是哪条命令、配置键 `reward.commands`
-  和没有得到奖励的玩家；命令执行出错时也会输出一条（#132）。
+  和没有得到奖励的玩家；命令执行时抛出异常也会输出一条。
+  命令能执行、只在自己的回复里说失败的，检测不到（#132）。
 
 ## [4.0.1] - 2026-12-25
 
