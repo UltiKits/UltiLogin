@@ -378,44 +378,89 @@ class EmailVerificationServiceTest {
         }
 
         @Test
-        @DisplayName("Should update account even when dataOperator throws")
-        void updateThrows() throws Exception {
+        @DisplayName("a write that stored nothing fails the bind: no reward, the failure is logged (UltiKits/UltiLogin#129)")
+        void unwritableEntity() throws Exception {
             addPendingBind(playerUuid, "user@example.com", "123456", System.currentTimeMillis());
-
-            AccountData account = UltiLoginTestHelper.createSampleAccount(
-                    playerUuid, "TestPlayer", "hash", "salt");
-            when(loginService.getAccount(playerUuid)).thenReturn(account);
+            storedAccount();
+            enableReward();
             doThrow(new com.ultikits.ultitools.exceptions.DataAccessException(
                     com.ultikits.ultitools.exceptions.ErrorCode.DATA_ENTITY_INVALID,
                     "Failed to access entity fields", new IllegalAccessException("test")))
                     .when(dataOperator).updateCounted(any(AccountData.class));
 
-            EmailVerificationService.VerifyResult result =
-                    service.verifyEmailBind(player, "123456");
+            assertBindFailedWithoutReward();
 
-            // Should still succeed (just log the error)
-            assertThat(result.isSuccess()).isTrue();
-            verify(loginService).logText("login.log.account_email_update_failed");
             verify(UltiLoginTestHelper.getMockLogger()).error("Email update fixture: DataAccessException ULTI-3007 > IllegalAccessException");
         }
 
         @Test
-        @DisplayName("Should still report the bind and log the failed write with the reason when the stored row is gone (UltiKits/UltiLogin#47)")
+        @DisplayName("the row disappears between the read and the write: the bind fails without a reward (UltiKits/UltiLogin#129)")
         void storedRowGone() throws Exception {
             addPendingBind(playerUuid, "user@example.com", "123456", System.currentTimeMillis());
-
-            AccountData account = UltiLoginTestHelper.createSampleAccount(
-                    playerUuid, "TestPlayer", "hash", "salt");
-            when(loginService.getAccount(playerUuid)).thenReturn(account);
+            storedAccount();
+            enableReward();
             when(dataOperator.updateCounted(any(AccountData.class))).thenReturn(0);
 
-            EmailVerificationService.VerifyResult result =
-                    service.verifyEmailBind(player, "123456");
+            assertBindFailedWithoutReward();
 
-            // The same outcome a thrown write has at this site: success is reported, the failure is logged.
-            assertThat(result.isSuccess()).isTrue();
-            verify(loginService).logText("login.log.account_row_gone");
             verify(UltiLoginTestHelper.getMockLogger()).error("Email update fixture: Stored row fixture");
+        }
+
+        @Test
+        @DisplayName("the row is gone before the code is entered: the bind fails without a write or a reward (UltiKits/UltiLogin#129)")
+        void noAccount() throws Exception {
+            addPendingBind(playerUuid, "user@example.com", "123456", System.currentTimeMillis());
+            when(loginService.getAccount(playerUuid)).thenReturn(null);
+            enableReward();
+
+            assertBindFailedWithoutReward();
+
+            verify(dataOperator, never()).updateCounted(any(AccountData.class));
+            verify(UltiLoginTestHelper.getMockLogger()).error("Email update fixture: Stored row fixture");
+        }
+
+        @Test
+        @DisplayName("a storage error is not reported as a missing row: it propagates without a reward, and the same code works afterwards (UltiKits/UltiLogin#129)")
+        void storageErrorKeepsTheCode() throws Exception {
+            addPendingBind(playerUuid, "user@example.com", "123456", System.currentTimeMillis());
+            storedAccount();
+            enableReward();
+            when(dataOperator.updateCounted(any(AccountData.class)))
+                    .thenThrow(new IllegalStateException("closed")).thenReturn(1);
+
+            assertThatThrownBy(() -> service.verifyEmailBind(player, "123456"))
+                    .isInstanceOf(com.ultikits.ultitools.exceptions.DataAccessException.class)
+                    .hasMessageStartingWith("Account update reported a storage error");
+            verify(loginService, never()).scheduler();
+
+            emailConfig.setRewardEnabled(false);
+            assertThat(service.verifyEmailBind(player, "123456").getMessageKey()).isEqualTo("login.email.bind_success");
+        }
+
+        private void storedAccount() {
+            AccountData account = UltiLoginTestHelper.createSampleAccount(playerUuid, "TestPlayer", "hash", "salt");
+            when(loginService.getAccount(playerUuid)).thenReturn(account);
+        }
+
+        private void enableReward() {
+            emailConfig.setRewardEnabled(true);
+            emailConfig.setRewardCommands(java.util.List.of("give %player% diamond 1"));
+            org.bukkit.plugin.PluginManager plugins = mock(org.bukkit.plugin.PluginManager.class);
+            when(plugins.getPlugin("UltiTools")).thenReturn(mock(org.bukkit.plugin.Plugin.class));
+            bukkit.when(Bukkit::getPluginManager).thenReturn(plugins);
+            // Any reward goes through the scheduler, so "never asked for it" means no reward was dispatched.
+            when(loginService.scheduler()).thenReturn(mock(com.ultikits.ultitools.scheduling.Scheduler.class,
+                    org.mockito.Mockito.RETURNS_DEEP_STUBS));
+        }
+
+        /** The bind is reported as failed, no reward is dispatched and the code cannot be entered again. */
+        private void assertBindFailedWithoutReward() {
+            EmailVerificationService.VerifyResult result = service.verifyEmailBind(player, "123456");
+
+            assertThat(result.isSuccess()).isFalse();
+            assertThat(result.getMessageKey()).isEqualTo("login.email.bind_failed");
+            verify(loginService, never()).scheduler();
+            assertThat(service.verifyEmailBind(player, "123456").getMessageKey()).isEqualTo("login.email.no_pending");
         }
     }
 

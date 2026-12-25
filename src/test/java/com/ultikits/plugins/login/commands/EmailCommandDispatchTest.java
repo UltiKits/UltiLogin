@@ -192,6 +192,40 @@ class EmailCommandDispatchTest {
         }
     }
 
+    /** The account row is removed, as another server on the same database would, before the code is entered. */
+    @Test
+    void bindingAnAccountThatNoLongerExistsFailsWithoutReward(ServerMock server) {
+        var calls = new ArrayList<String>();
+        server.getCommandMap().register("fixture", new Command("mailgoneprobe") {
+            @Override
+            public boolean execute(CommandSender sender, String label, String[] args) {
+                calls.add(label);
+                return true;
+            }
+        });
+        List<String> priorCommands = config.getRewardCommands();
+        boolean priorEnabled = config.isRewardEnabled();
+        try {
+            config.setRewardCommands(List.of("mailgoneprobe"));
+            config.setRewardEnabled(true);
+            register();
+            allowDelivery();
+            dispatch(server, "regs " + address(), "login.email.bind_prompt", Arg.string("email", address()));
+            var accounts = module.getDataOperator(AccountData.class);
+            accounts.delById(loginService.getAccount(player.getUniqueId()).getId());
+
+            dispatch(server, "regs " + CODE, "login.email.bind_failed");
+            new TestTime(server).advanceTicks(1);
+
+            assertThat(calls).isEmpty();
+            assertThat(player.nextComponentMessage()).isNull();
+            assertThat(loginService.getAccount(player.getUniqueId())).isNull();
+        } finally {
+            config.setRewardEnabled(priorEnabled);
+            config.setRewardCommands(priorCommands);
+        }
+    }
+
     @Test
     void authenticatedPlayerCannotUseEitherRecoveryBranch(ServerMock server) {
         register();

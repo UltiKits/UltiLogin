@@ -202,13 +202,9 @@ public class EmailVerificationService {
             return new VerifyResult(false, "login.email.code_invalid", Arg.number("count", remaining));
         }
 
-        // Update AccountData
-        AccountData account = loginService.getAccount(uuid);
-        if (account != null) {
-            account.setEmail(pending.email);
-            account.setEmailVerified(true);
-            AccountWrites.update(dataOperator, plugin.getLogger(), account,
-                    loginService.logText("login.log.account_email_update_failed"), loginService.logText("login.log.account_row_gone"));
+        if (!storeVerifiedEmail(uuid, pending.email)) {
+            pendingBinds.remove(uuid);
+            return new VerifyResult(false, "login.email.bind_failed");
         }
 
         // Execute rewards if enabled
@@ -220,6 +216,25 @@ public class EmailVerificationService {
         pendingBinds.remove(uuid);
 
         return new VerifyResult(true, "login.email.bind_success");
+    }
+
+    /**
+     * Writes the verified address to the account row.
+     *
+     * @return {@code true} only when one stored row was updated; {@code false} (logged) when the account no longer
+     *         exists. A storage error propagates, as it does from every other account command, and leaves the code usable.
+     */
+    private boolean storeVerifiedEmail(UUID uuid, String email) {
+        String failureLine = loginService.logText("login.log.account_email_update_failed");
+        String rowGone = loginService.logText("login.log.account_row_gone");
+        AccountData account = loginService.getAccount(uuid);
+        if (account == null) {
+            plugin.getLogger().error(failureLine + ": " + rowGone);
+            return false;
+        }
+        account.setEmail(email);
+        account.setEmailVerified(true);
+        return AccountWrites.update(dataOperator, plugin.getLogger(), account, failureLine, rowGone);
     }
 
     // ==================== Password Recovery Flow ====================
