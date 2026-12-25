@@ -124,7 +124,7 @@ class EmailSendingTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"refused", "failed", "threw", "no future"})
-    @DisplayName("a mail that could not be sent gets the same reply as before, leaves no code and starts no cooldown")
+    @DisplayName("a mail that could not be sent gets the same reply as before and leaves no code")
     void failedMail(String failure) throws Exception {
         if ("threw".equals(failure)) {
             when(mail.sendVerificationCodeEmailAsync(anyString(), anyString(), anyString(), anyInt()))
@@ -231,7 +231,7 @@ class EmailSendingTest {
     }
 
     @Test
-    @DisplayName("leaving does not free the player for a second mail or skip the cooldown, and nobody else gets the reply")
+    @DisplayName("leaving does not free the player for a second mail, and nobody else gets the reply")
     void quitWhileSending() {
         run("regs " + address());
         PlayerMock left = player;
@@ -253,7 +253,7 @@ class EmailSendingTest {
     }
 
     @Test
-    @DisplayName("a mail that ends while its player is offline still starts the cooldown")
+    @DisplayName("a mail that ends while its player is offline is answered to nobody and still counts as sent")
     void endsWhileOffline() {
         run("regs " + address());
         player.disconnect();

@@ -208,8 +208,7 @@ UltiCloud 连不上时用的备用密码：玩家登录后用 `/setpassword` 设
   in normal use. UltiLogin's log mask covers only command lines, so it hides none of this.
 - **One verification email at a time.** While the last email to a player is still being sent, `/regs` and `/recover`
   answer that player "Your last verification email is still being sent. Wait for its result, then try again.", also for
-  a code typed meanwhile. The resend cooldown (`verification.cooldown-seconds`) starts when an email has been sent; a
-  failed send starts none.
+  a code typed meanwhile.
 
 
 - **未登录的玩家在虚空上方会持续下落。** 登录前，虚空伤害和其他伤害一样被抑制；玩家会继续下落，直到登录后恢复正常伤害，
@@ -247,7 +246,7 @@ UltiCloud 连不上时用的备用密码：玩家登录后用 `/setpassword` 设
   成功和失败的日志都只显示地址的首字符和域名，例如 `s***@example.com`。这些日志不含验证码。两个版本中，在 UltiTools 的
   `config.yml` 设置 `email.debug: true` 都会输出与邮件服务器的完整通信内容，平时请保持关闭。UltiLogin 的日志遮蔽只处理命令行，不会隐藏这些内容。
 - **每名玩家同一时间只发送一封验证码邮件。** 上一封邮件还在发送时，该玩家执行 `/regs` 或 `/recover`（包括此时输入验证码）会收到
-  “上一封验证码邮件还在发送中，请等待发送结果后再试。”。重发冷却（`verification.cooldown-seconds`）从邮件发送成功时开始计算，发送失败不进入冷却。
+  “上一封验证码邮件还在发送中，请等待发送结果后再试。”。
 
 ## 配置文件
 
