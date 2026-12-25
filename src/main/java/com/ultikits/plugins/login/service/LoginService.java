@@ -1550,8 +1550,8 @@ public class LoginService {
     }
     
     /**
-     * Check if command is allowed before login. Letter case is ignored on both sides, as the server ignores it when it
-     * looks a command up; the configured entries are never rewritten.
+     * Check if command is allowed before login. Letter case is ignored on both sides;
+     * the configured entries are never rewritten.
      */
     public boolean isCommandAllowed(String command) {
         String cmd = command.split(" ")[0].replaceFirst("/", "").toLowerCase(Locale.ROOT);

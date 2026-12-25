@@ -287,7 +287,7 @@ spawn-location:
   z: 0
 
 # ==================== 其他设置 ====================
-allowed-commands:           # 未登录时允许的命令（不区分大小写）
+allowed-commands:           # 未登录时允许的命令（条目不区分大小写）
   - login
   - l
   - register
