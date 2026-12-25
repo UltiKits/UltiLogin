@@ -15,8 +15,12 @@ import org.bukkit.plugin.Plugin;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.regex.Pattern;
 
 /**
@@ -57,6 +61,10 @@ public class EmailVerificationService {
     // Last send timestamps for cooldown: playerUUID -> timestamp
     private final Map<UUID, Long> lastSendTime = new ConcurrentHashMap<>();
 
+    // Players whose mail, for either flow, is being sent: one at a time, also across a reconnect. Like the maps above,
+    // it is only read and changed on the server thread.
+    private final Set<UUID> sending = ConcurrentHashMap.newKeySet();
+
     // Recovery verified players: playerUUID -> verified IP (for IP restriction)
     private final Map<UUID, String> recoveryVerified = new ConcurrentHashMap<>();
 
@@ -84,44 +92,89 @@ public class EmailVerificationService {
     // ==================== Email Binding Flow ====================
 
     /**
-     * Request email binding for a player.
+     * Request email binding for a player. Call it on the server thread.
      *
      * @param player the player requesting the bind
      * @param email  the email address to bind
-     * @return BindResult with outcome
+     * @return the outcome: already completed when no mail is sent, otherwise completed on the server thread when the
+     *         mail ends, and cancelled when the module was unloaded meanwhile
      */
-    public BindResult requestEmailBind(Player player, String email) {
+    public CompletableFuture<BindResult> requestEmailBind(Player player, String email) {
         EmailService svc = getEmailService();
         if (svc == null || !svc.isEnabled()) {
-            return new BindResult(false, "login.email.not_enabled");
+            return CompletableFuture.completedFuture(new BindResult(false, "login.email.not_enabled"));
         }
 
         UUID uuid = player.getUniqueId();
 
         BindResult validationError = validateEmailBind(uuid, email);
         if (validationError != null) {
-            return validationError;
+            return CompletableFuture.completedFuture(validationError);
+        }
+        if (sending.contains(uuid)) {
+            return CompletableFuture.completedFuture(new BindResult(false, "login.email.sending"));
         }
 
         BindResult cooldownError = checkCooldown(uuid);
         if (cooldownError != null) {
-            return cooldownError;
+            return CompletableFuture.completedFuture(cooldownError);
         }
 
-        // Send verification email
         String emailLower = email.toLowerCase();
+        return sendCode(svc, uuid, emailLower, pendingBinds,
+                new BindResult(true, "login.email.bind_prompt", Arg.string("email", emailLower)),
+                new BindResult(false, "login.email.send_failed"));
+    }
+
+    /**
+     * Mails a new code without waiting for the mail server on the calling thread. Back on the server thread, a sent
+     * mail makes the code usable and starts the cooldown; a mail that failed does neither, and an earlier code stays
+     * usable.
+     *
+     * @param pending where the code waits to be entered
+     * @return completed on the server thread with {@code sentResult} or {@code failedResult}
+     */
+    private <R> CompletableFuture<R> sendCode(EmailService svc, UUID uuid, String email,
+                                              Map<UUID, PendingVerification> pending, R sentResult, R failedResult) {
         String code = svc.generateVerificationCode(emailConfig.getCodeLength());
         int expiryMinutes = emailConfig.getCodeExpirySeconds() / 60;
         String serverName = Bukkit.getServer().getName();
-        boolean sent = svc.sendVerificationCodeEmail(emailLower, code, serverName, expiryMinutes);
-        if (!sent) {
-            return new BindResult(false, "login.email.send_failed");
+        CompletableFuture<Boolean> mail;
+        try {
+            mail = svc.sendVerificationCodeEmailAsync(email, code, serverName, expiryMinutes);
+        } catch (RuntimeException e) {
+            mail = CompletableFuture.failedFuture(e);
         }
-
-        pendingBinds.put(uuid, new PendingVerification(emailLower, code, System.currentTimeMillis()));
-        lastSendTime.put(uuid, System.currentTimeMillis());
-
-        return new BindResult(true, "login.email.bind_prompt", Arg.string("email", emailLower));
+        if (mail == null) {
+            mail = CompletableFuture.completedFuture(false);
+        }
+        sending.add(uuid);
+        CompletableFuture<R> answer = new CompletableFuture<>();
+        mail.whenComplete((sent, error) -> {
+            try {
+                loginService.scheduler().global().run(() -> {
+                    sending.remove(uuid);
+                    if (error != null) {
+                        // The type only: the text of a mail error can name the address.
+                        Throwable cause = error instanceof CompletionException && error.getCause() != null
+                                ? error.getCause() : error;
+                        plugin.getLogger().warn(loginService.logText("login.log.email_send_error",
+                                Arg.string("error", cause.getClass().getSimpleName())));
+                    }
+                    if (!Boolean.TRUE.equals(sent)) {
+                        answer.complete(failedResult);
+                        return;
+                    }
+                    long now = System.currentTimeMillis();
+                    pending.put(uuid, new PendingVerification(email, code, now));
+                    lastSendTime.put(uuid, now);
+                    answer.complete(sentResult);
+                });
+            } catch (RejectedExecutionException unloaded) {
+                answer.cancel(false);
+            }
+        });
+        return answer;
     }
 
     private BindResult validateEmailBind(UUID uuid, String email) {
@@ -178,6 +231,11 @@ public class EmailVerificationService {
      */
     public VerifyResult verifyEmailBind(Player player, String code) {
         UUID uuid = player.getUniqueId();
+
+        // The mail being sent decides whether an earlier code stays usable, so no code is judged until it ends.
+        if (sending.contains(uuid)) {
+            return new VerifyResult(false, "login.email.sending");
+        }
 
         PendingVerification pending = pendingBinds.get(uuid);
         if (pending == null) {
@@ -240,30 +298,32 @@ public class EmailVerificationService {
     // ==================== Password Recovery Flow ====================
 
     /**
-     * Request password recovery via email.
+     * Request password recovery via email. Call it on the server thread.
      *
      * @param player the player requesting recovery
-     * @return RecoverResult with outcome
+     * @return the outcome, completed as {@link #requestEmailBind} completes its own
      */
-    public RecoverResult requestPasswordRecovery(Player player) {
-        // Check EmailService is enabled
+    public CompletableFuture<RecoverResult> requestPasswordRecovery(Player player) {
         EmailService svc = getEmailService();
         if (svc == null || !svc.isEnabled()) {
-            return new RecoverResult(false, "login.email.not_enabled");
+            return refuseRecovery("login.email.not_enabled");
         }
 
         UUID uuid = player.getUniqueId();
 
         // Check registered
         if (!loginService.isRegistered(uuid)) {
-            return new RecoverResult(false, "login.recover.not_registered");
+            return refuseRecovery("login.recover.not_registered");
         }
 
         // Check has bound + verified email
         AccountData account = loginService.getAccount(uuid);
         if (account == null || !account.isEmailVerified()
                 || account.getEmail() == null || account.getEmail().isEmpty()) {
-            return new RecoverResult(false, "login.recover.no_email");
+            return refuseRecovery("login.recover.no_email");
+        }
+        if (sending.contains(uuid)) {
+            return refuseRecovery("login.email.sending");
         }
 
         // Check cooldown
@@ -272,24 +332,17 @@ public class EmailVerificationService {
             long elapsed = (System.currentTimeMillis() - lastSend) / 1000;
             if (elapsed < emailConfig.getCooldownSeconds()) {
                 long remaining = emailConfig.getCooldownSeconds() - elapsed;
-                return new RecoverResult(false, "login.email.cooldown", Arg.number("time", remaining));
+                return refuseRecovery("login.email.cooldown", Arg.number("time", remaining));
             }
         }
 
-        // Generate code and send
-        String code = svc.generateVerificationCode(emailConfig.getCodeLength());
-        int expiryMinutes = emailConfig.getCodeExpirySeconds() / 60;
-        String serverName = Bukkit.getServer().getName();
-        boolean sent = svc.sendVerificationCodeEmail(account.getEmail(), code, serverName, expiryMinutes);
-        if (!sent) {
-            return new RecoverResult(false, "login.email.send_failed");
-        }
+        return sendCode(svc, uuid, account.getEmail(), pendingRecoveries,
+                new RecoverResult(true, "login.recover.email_sent"),
+                new RecoverResult(false, "login.email.send_failed"));
+    }
 
-        // Store pending recovery
-        pendingRecoveries.put(uuid, new PendingVerification(account.getEmail(), code, System.currentTimeMillis()));
-        lastSendTime.put(uuid, System.currentTimeMillis());
-
-        return new RecoverResult(true, "login.recover.email_sent");
+    private static CompletableFuture<RecoverResult> refuseRecovery(String messageKey, Arg... arguments) {
+        return CompletableFuture.completedFuture(new RecoverResult(false, messageKey, arguments));
     }
 
     /**
@@ -301,6 +354,11 @@ public class EmailVerificationService {
      */
     public RecoverVerifyResult verifyRecoveryCode(Player player, String code) {
         UUID uuid = player.getUniqueId();
+
+        // As in verifyEmailBind: no code is judged while a mail is being sent.
+        if (sending.contains(uuid)) {
+            return new RecoverVerifyResult(false, "login.email.sending");
+        }
 
         PendingVerification pending = pendingRecoveries.get(uuid);
         if (pending == null) {

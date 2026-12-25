@@ -139,11 +139,13 @@ class StorageErrorReportTest {
         EmailService mail = mock(EmailService.class);
         when(mail.isEnabled()).thenReturn(true);
         when(mail.generateVerificationCode(anyInt())).thenReturn(CODE);
-        when(mail.sendVerificationCodeEmail(anyString(), anyString(), anyString(), anyInt())).thenReturn(true);
+        when(mail.sendVerificationCodeEmailAsync(anyString(), anyString(), anyString(), anyInt()))
+                .thenReturn(java.util.concurrent.CompletableFuture.completedFuture(true));
         module.getBeanRegistry().registerType(EmailService.class, mail);
         register();
         String address = player.getName().toLowerCase(java.util.Locale.ROOT) + "@example.test";
         server.dispatchCommand(player, "regs " + address);
+        new TestTime(server).advanceTicks(1);
         assertCommandReportFormat("UPDATE", "regs " + CODE);
 
         AccountData account = service.getAccount(player.getUniqueId());
@@ -153,6 +155,7 @@ class StorageErrorReportTest {
         service.invalidateSession(player.getUniqueId());
         assertThat(clearCooldown()).isNotNull();
         server.dispatchCommand(player, "recover");
+        new TestTime(server).advanceTicks(1);
         assertCommandReportFormat("UPDATE", "recover " + CODE + " " + REPLACEMENT + " " + REPLACEMENT);
         assertThrownReportFormat("UPDATE", () -> service.resetPasswordForRecovery(player, REPLACEMENT));
         assertThat(service.isLoggedIn(player.getUniqueId())).isFalse();
