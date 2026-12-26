@@ -131,9 +131,9 @@ public class EmailVerificationService {
     }
 
     /**
-     * Mails a new code without waiting for the mail server on the calling thread. Back on the server thread, a sent
-     * mail makes the code usable and starts the cooldown; a mail that failed does neither, and an earlier code stays
-     * usable.
+     * Mails a new code without waiting for the mail server on the calling thread. Back on the server thread the
+     * cooldown starts, whether or not the mail was sent. A sent mail makes the code usable; after one that failed, an
+     * earlier code stays usable.
      *
      * @param pending where the code waits to be entered
      * @return completed on the server thread with {@code sentResult}, {@code failedResult}, or {@code voidedResult}
@@ -168,12 +168,12 @@ public class EmailVerificationService {
                         plugin.getLogger().warn(loginService.logText("login.log.email_send_error",
                                 Arg.string("error", cause.getClass().getSimpleName())));
                     }
+                    long now = System.currentTimeMillis();
+                    lastSendTime.put(uuid, now);
                     if (!Boolean.TRUE.equals(sent)) {
                         answer.complete(failedResult);
                         return;
                     }
-                    long now = System.currentTimeMillis();
-                    lastSendTime.put(uuid, now);
                     if (voided) {
                         answer.complete(voidedResult);
                         return;

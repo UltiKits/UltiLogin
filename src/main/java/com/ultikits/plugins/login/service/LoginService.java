@@ -565,11 +565,12 @@ public class LoginService {
      * Register a new player.
      * 
      * @param player Player to register
-     * @param password Password
-     * @return true if success
+     * @param password Password, which must pass {@link #isPasswordValid(String)}
+     * @return true if success; false when the password is not valid, the player already has an account
+     *         or their address reached its limit, and then nothing is stored
      */
     public boolean register(Player player, String password) {
-        if (isRegistered(player.getUniqueId())) {
+        if (!isPasswordValid(password) || isRegistered(player.getUniqueId())) {
             return false;
         }
         

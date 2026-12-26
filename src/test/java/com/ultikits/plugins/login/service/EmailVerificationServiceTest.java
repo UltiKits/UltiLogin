@@ -336,7 +336,7 @@ class EmailVerificationServiceTest {
             verify(UltiLoginTestHelper.getMockLogger()).warn(argThat((String line) ->
                     line.contains("IllegalStateException") && !line.contains("example.com")));
             assertThat(state("pendingBinds")).isEmpty();
-            assertThat(state("lastSendTime")).isEmpty();
+            assertThat(state("lastSendTime").containsKey(playerUuid)).isTrue();
         }
 
         private Map<?, ?> state(String name) throws Exception {

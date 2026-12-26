@@ -444,6 +444,9 @@ Storage failure logs give the ULTI code, the SQLState and the driver's error cod
 只保留 `l` 也一样。玩家点退出之后才删掉并重载的，玩家下次发言或执行未放行的命令时键盘会重新弹出。
 已自行修改过 `messages.login-prompt-gui` 的服务器，聊天提示保持你写的文字，可以在其中用 `{LENGTH}` 表示位数。
 
+键盘密码的位数少于配置的玩家，请让其用 `/changepassword <旧密码> <新密码> <确认>` 重新设一个密码（需要 `ultilogin.changepassword` 权限），
+或由管理员执行 `/logadmin reset <玩家> <密码>` 重设。
+
 **Servers that switched from command mode to GUI mode**: an older password can contain letters or have another length, and
 the number pad cannot enter it. The chat prompt shown with the keypad, the Exit button and the reply to a wrong try all
 say: password not N digits? Click Exit, then type `/login <password>` (N is `gui-mode.password-length`). After Exit the
@@ -455,6 +458,10 @@ logging in, so the built-in texts do not mention it and the keypad comes back af
 If you remove it and reload after a player clicked Exit, the keypad comes back when that player next chats or runs a
 command that is not allowed. If you wrote your own `messages.login-prompt-gui`, it is shown as you wrote it; `{LENGTH}`
 in it stands for the number of digits.
+
+Ask players whose keypad password is shorter than the configured length to set a new one with
+`/changepassword <old password> <new password> <confirm>` (permission `ultilogin.changepassword`), or set it for them with
+`/logadmin reset <player> <password>`.
 
 ## 安全机制
 
@@ -571,6 +578,20 @@ without logging in keeps that mode.
 
 Give administrators their permissions through a permission plugin instead of operator status (`/op`).
 
+### 同名连接 / Connections under the same name
+
+玩家在线并已登录时，另一个地址用同一个名字连接会被拒绝，在线的玩家不受影响；同一地址的新连接会接替旧连接。
+`session-enabled: false` 时，同一地址的新连接也会被拒绝，因此玩家掉线后要等约 30 秒再重新进入。
+开启正版验证的服务器不受此影响；由代理端验证正版、后端服务器 `online-mode=false` 时，后端服务器仍按本规则处理。
+使用代理端时，请开启玩家地址转发，让 UltiLogin 能看到每个玩家自己的地址。
+
+While a player is online and logged in, a connection under the same name from another address is refused and the player
+stays online; a new connection from the same address takes over from the old one. With `session-enabled: false`, one
+from the same address is refused too, so a player whose connection dropped has to wait about 30 seconds before joining
+again. Servers in online mode are not affected; when the proxy verifies premium accounts and the backend server has
+`online-mode=false`, the backend server applies this rule. Behind a proxy, turn on player address forwarding so that
+UltiLogin sees each player's own address.
+
 ## 依赖
 
 - **UltiTools-API 7.8.0 or later / 7.8.0 或更高版本** (required / 必需).
@@ -602,6 +623,12 @@ Give administrators their permissions through a permission plugin instead of ope
   into `plugins/UltiTools/pluginConfig/UltiLogin/messages/<locale>.yml`.
 
 ## 版本历史
+
+### v4.0.3 (2026-12-26)
+
+- 修复与改进，最低框架版本不变，不需要修改配置；完整内容见 [CHANGELOG.md](CHANGELOG.md)。
+  Fixes and improvements; the minimum framework version is unchanged and no configuration change is needed. See
+  [CHANGELOG.md](CHANGELOG.md) for everything in this version.
 
 ### v4.0.2 (2026-12-25)
 

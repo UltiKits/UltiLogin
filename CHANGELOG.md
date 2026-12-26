@@ -5,7 +5,27 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-## [Unreleased]
+## [4.0.3] - 2026-12-26
+
+UltiLogin 4.0.3 requires UltiTools-API 7.8.0 or later. When updating from a version before 4.0.0, first read each of
+these changelog sections that is newer than your version, in this order:
+
+1. [2.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#200---2026-10-21)
+2. [2.1.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#210---2026-11-09)
+3. [3.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#300---2026-12-07)
+4. [4.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#400---2026-12-24)
+
+UltiLogin 4.0.3 需要 UltiTools-API 7.8.0 或更高版本。从 4.0.0 以前的版本升级时，请先按顺序阅读下列更新日志中比你当前版本新的各节：
+
+1. [2.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#200---2026-10-21)
+2. [2.1.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#210---2026-11-09)
+3. [3.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#300---2026-12-07)
+4. [4.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#400---2026-12-24)
+
+### Upgrade notes / 升级说明
+
+- No configuration change is needed, and existing accounts and passwords stay as they are.
+- 不需要修改配置，已有的账号和密码保持不变。
 
 ### Changed
 
@@ -34,6 +54,30 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   plugin work as before.
 - 未登录的玩家不能改变自己的游戏模式和游戏规则；处于旁观模式时，不能传送到实体，也不能进入实体视角。控制台、管理员或其他插件设置的
   游戏模式、游戏规则和传送照常生效。
+- While a player is online and logged in, a connection under the same name from another address is refused, and the
+  player stays online. From the same address the new connection takes over, so a player whose connection dropped can
+  come straight back. With `session-enabled: false` it is refused too: a player whose connection dropped then waits
+  about 30 seconds before joining again. The refused side sees the reason and what to do, and the console names the
+  player and the refused address at most once a minute. Servers in online mode are not affected. When the proxy
+  verifies premium accounts and the backend server has `online-mode=false`, the backend server applies this rule.
+- 玩家在线并已登录时，另一个地址用同一个名字连接会被拒绝，在线的玩家不受影响。同一地址的新连接会接替旧连接，掉线后可以马上重进。
+  `session-enabled: false` 时，同一地址的新连接也会被拒绝：掉线的玩家要等约 30 秒再进。被拒绝的一方会看到原因和该怎么做，
+  控制台会记录玩家名和被拒绝的地址，同一玩家每分钟最多一行。开启正版验证的服务器不受影响；由代理端验证正版、后端服务器
+  `online-mode=false` 时，后端服务器仍按本规则处理。
+- Registering needs a password of the configured length on the keypad too: with too few digits, Confirm shows the
+  required number of digits and the player goes on typing. Existing accounts log in whatever the length of their
+  password. Ask players whose keypad password is shorter than the configured length to set a new one with
+  `/changepassword <old password> <new password> <confirm>` (permission `ultilogin.changepassword`), or set it for them
+  with `/logadmin reset <player> <password>`.
+- 用数字键盘注册时，密码同样必须是配置的位数：位数不够时点确认，会提示需要几位数字，玩家可以接着输入。已有账号不论密码长短，都照常登录。
+  键盘密码的位数少于配置的玩家，请让其用 `/changepassword <旧密码> <新密码> <确认>` 重新设一个密码（需要 `ultilogin.changepassword` 权限），
+  或由管理员执行 `/logadmin reset <玩家> <密码>` 重设。
+- When `gui-mode.enabled` is turned off by `/ul reload UltiLogin`, a player who closes an open keypad gets the chat prompt
+  and goes on with `/register` or `/login`.
+- 用 `/ul reload UltiLogin` 关闭 `gui-mode.enabled` 后，玩家关掉已经打开的键盘，会收到聊天提示，改用 `/register` 或 `/login`。
+- `verification.cooldown-seconds` in `email.yml` now also applies after a verification email that could not be sent, for
+  `/regs` and `/recover`. A code from an earlier email stays usable.
+- 验证码邮件发送失败后，`email.yml` 的 `verification.cooldown-seconds` 同样生效，`/regs` 和 `/recover` 都一样。之前邮件中的验证码仍然可用。
 
 ## [4.0.2] - 2026-12-25
 

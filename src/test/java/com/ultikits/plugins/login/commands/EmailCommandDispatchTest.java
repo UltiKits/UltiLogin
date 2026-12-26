@@ -305,6 +305,7 @@ class EmailCommandDispatchTest {
         dispatch(server, "recover", "login.email.not_enabled");
         when(mail.isEnabled()).thenReturn(true);
         dispatch(server, "recover", "login.email.send_failed");
+        moveLastSendToSecondsAgo(61);
         allowDelivery();
         dispatch(server, "recover", "login.recover.email_sent");
         moveLastSendToSecondsAgo(10);
