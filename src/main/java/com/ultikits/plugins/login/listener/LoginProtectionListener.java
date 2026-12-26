@@ -9,6 +9,7 @@ import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.annotations.EventListener;
 import com.ultikits.ultitools.scheduling.Ticks;
 import com.ultikits.ultitools.text.Arg;
+import com.destroystokyo.paper.event.player.PlayerPickupExperienceEvent;
 import com.destroystokyo.paper.event.player.PlayerStartSpectatingEntityEvent;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
@@ -31,6 +32,7 @@ import org.bukkit.event.block.SignChangeEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.hanging.HangingBreakByEntityEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
@@ -673,9 +675,35 @@ public class LoginProtectionListener implements Listener {
         }
     }
 
-    /** An unauthenticated player's attack on any entity does nothing. {@link #onPlayerDamageEntity} works beside it. */
+    /** An unauthenticated player's attack on an entity does nothing. {@link #onPlayerDamageEntity} works beside it. */
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerAttackEntity(PrePlayerAttackEntityEvent event) {
+        cancelIfNotLoggedIn(event.getPlayer(), event);
+    }
+
+    /** An unauthenticated player breaks no painting, item frame or lead tied to a fence. */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onPlayerBreakHanging(HangingBreakByEntityEvent event) {
+        if (event.getRemover() instanceof Player) {
+            cancelIfNotLoggedIn((Player) event.getRemover(), event);
+        }
+    }
+
+    /** Arrows and tridents have a pickup event of their own beside {@link #onPlayerPickupItem}. */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onPlayerPickupArrow(PlayerPickupArrowEvent event) {
+        cancelIfNotLoggedIn(event.getPlayer(), event);
+    }
+
+    /** Experience stays on the ground until the login. */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onPlayerPickupExperience(PlayerPickupExperienceEvent event) {
+        cancelIfNotLoggedIn(event.getPlayer(), event);
+    }
+
+    /** An unauthenticated player's items do not wear. */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onPlayerItemDamage(PlayerItemDamageEvent event) {
         cancelIfNotLoggedIn(event.getPlayer(), event);
     }
 

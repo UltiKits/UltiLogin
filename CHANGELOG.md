@@ -13,13 +13,22 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   One who was flying keeps hovering meanwhile and flies again afterwards. Leaving without logging in, a crash or a
   restart changes nothing about that, and a remembered session keeps creative mode without any change. If you set
   creative mode for them while they wait, it takes effect at the login; adventure or spectator mode takes effect at once
-  and stays. To leave them in survival mode, set it after they have logged in.
+  and stays. To leave them in survival mode, set it after they have logged in. An administrator who was in adventure or
+  spectator mode and leaves without logging in keeps that mode; set creative mode again after they have logged in. A
+  creative player who becomes an administrator while they wait is in survival mode within a second and gets creative
+  mode back at the login.
 - 创造模式的管理员登录前暂时是生存模式，登录后恢复创造模式。原来在飞的会保持悬停，登录后继续飞行。没登录就退出、服务器崩溃或重启都不影响恢复；
   会话自动登录的玩家一直是创造模式，不会变化。等待登录期间把其改成创造模式，登录后生效；改成冒险或旁观模式，立即生效并保持不变。
-  想让其登录后留在生存模式，请等登录后再改。
-- Players who are not logged in cannot attack any entity, including paintings, item frames, armor stands, end crystals,
-  boats and minecarts.
-- 未登录的玩家不能攻击任何实体，包括画、展示框、盔甲架、末影水晶、船和矿车。
+  想让其登录后留在生存模式，请等登录后再改。原来是冒险或旁观模式的管理员没登录就退出的，保持原来的模式，需要时请等其登录后再改成创造模式。
+  创造模式的玩家在等待登录期间成为管理员的，一秒内变为生存模式，登录后恢复创造模式。
+- Players who are not logged in cannot attack mobs, players, paintings, item frames, armor stands, end crystals, boats
+  and minecarts, or break a lead tied to a fence.
+- 未登录的玩家不能攻击生物、玩家、画、展示框、盔甲架、末影水晶、船和矿车，也不能打掉拴在栅栏上的拴绳。
+- Players who are not logged in do not pick up arrows, tridents or experience, and their items do not wear.
+- 未登录的玩家不会捡起箭、三叉戟和经验，身上的物品也不会损耗耐久。
+- When a login is revoked by a password change or reset or by deleting the account, an open container closes, an item in
+  use (such as a drawn bow) is put down, and a spectator returns to their own view.
+- 修改或重置密码、删除账号使登录失效时，已经打开的容器会关闭，正在使用的物品（例如拉开的弓）会放下，旁观者会回到自己的视角。
 - Players who are not logged in cannot change their game mode or game rules, and in spectator mode they cannot teleport
   to an entity or take its view. Game modes, game rules and teleports set by the console, an administrator or another
   plugin work as before.

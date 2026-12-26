@@ -22,6 +22,7 @@ import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
 
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.World;
@@ -873,6 +874,9 @@ public class LoginService {
     private void forceReauthenticationIfOnline(UUID playerUuid, boolean presentPrompt) {
         Player player = Bukkit.getPlayer(playerUuid);
         if (player != null && player.isOnline()) {
+            if (isLoggedIn(playerUuid) && Bukkit.isPrimaryThread()) {
+                endActions(player);
+            }
             loggedInPlayers.put(playerUuid, false);
             joinTimes.put(playerUuid, clock.getAsLong());
             dismissedLoginKeypads.remove(playerUuid);
@@ -880,6 +884,18 @@ public class LoginService {
                 applyNoSessionProtections(player);
                 presentCredentialPrompt(player);
             }
+        }
+    }
+
+    /**
+     * End what a player is doing before their login is revoked: an open container, an item in use, the view of another
+     * entity. They still count as logged in here, so items on the cursor reach the inventory or the ground.
+     */
+    private static void endActions(Player player) {
+        player.closeInventory();
+        player.clearActiveItem();
+        if (player.getGameMode() == GameMode.SPECTATOR) {
+            player.setSpectatorTarget(null);
         }
     }
 
@@ -1424,7 +1440,7 @@ public class LoginService {
     }
     
     /**
-     * Check for login timeouts.
+     * Check for login timeouts, and for players who became administrators while they wait.
      * Runs every second (20 ticks).
      */
     @Scheduled(period = 20, async = false)
@@ -1433,6 +1449,7 @@ public class LoginService {
         long timeout = config.getLoginTimeout() * 1000L;
 
         for (Map.Entry<UUID, Long> entry : joinTimes.entrySet()) {
+            waitingCreativeMode.recheck(Bukkit.getPlayer(entry.getKey()));
             // A pending /panel link holds the countdown (contract section 13); every other
             // unauthenticated restriction stays in LoginProtectionListener.
             if (panelPausedAt.containsKey(entry.getKey())) {

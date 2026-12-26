@@ -10,6 +10,9 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.persistence.PersistentDataType;
 
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
@@ -29,6 +32,8 @@ final class WaitingCreativeMode {
     private final UltiToolsPlugin plugin;
     /** Injected into the service after this object is made. */
     private final Supplier<Messages> messages;
+    /** Players whose change to survival mode another plugin refused, already reported for this connection. */
+    private final Set<UUID> reported = new HashSet<>();
 
     WaitingCreativeMode(UltiToolsPlugin plugin, Supplier<Messages> messages) {
         this.plugin = plugin;
@@ -40,6 +45,7 @@ final class WaitingCreativeMode {
      * the mark, this player would be in that mode too.
      */
     void joined(Player player) {
+        reported.remove(player.getUniqueId());
         if (mark(player) != null && Bukkit.forcesDefaultGameMode() && Bukkit.getDefaultGameMode() != GameMode.CREATIVE) {
             forget(player);
         }
@@ -59,13 +65,22 @@ final class WaitingCreativeMode {
         boolean flying = player.isFlying();
         player.setGameMode(GameMode.SURVIVAL);
         if (player.getGameMode() == GameMode.CREATIVE) {
-            plugin.getLogger().warn(LoginText.serverPlain(messages.get(), "login.log.creative_mode_kept",
-                    Arg.string("player", player.getName())));
+            if (reported.add(player.getUniqueId())) {
+                plugin.getLogger().warn(LoginText.serverPlain(messages.get(), "login.log.creative_mode_kept",
+                        Arg.string("player", player.getName())));
+            }
             return;
         }
         // Written after the change, which removes any earlier mark (see changed).
         write(player, flying ? FLYING : WALKING);
         hover(player, flying);
+    }
+
+    /** Every second while the player waits: they may have become an administrator since they joined. */
+    void recheck(Player player) {
+        if (player != null && player.getGameMode() == GameMode.CREATIVE && isAdministrator(player)) {
+            hold(player);
+        }
     }
 
     /** A player marked earlier: loading their data ended the hovering, or something else changed the game mode. */

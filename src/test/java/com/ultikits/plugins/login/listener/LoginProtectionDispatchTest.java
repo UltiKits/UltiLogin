@@ -7,6 +7,7 @@ import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.config.ConfigOverride;
 import com.ultikits.ultitools.testkit.time.TestTime;
+import com.destroystokyo.paper.event.player.PlayerPickupExperienceEvent;
 import com.destroystokyo.paper.event.player.PlayerRecipeBookClickEvent;
 import com.destroystokyo.paper.event.player.PlayerStartSpectatingEntityEvent;
 import io.papermc.paper.event.player.PlayerOpenSignEvent;
@@ -27,13 +28,18 @@ import org.bukkit.block.Sign;
 import org.bukkit.block.sign.Side;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.damage.DamageSource;
 import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Arrow;
 import org.bukkit.entity.Boat;
 import org.bukkit.entity.EnderCrystal;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
+import org.bukkit.entity.ExperienceOrb;
+import org.bukkit.entity.Hanging;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.ItemFrame;
+import org.bukkit.entity.LeashHitch;
 import org.bukkit.entity.Minecart;
 import org.bukkit.entity.Painting;
 import org.bukkit.entity.Player;
@@ -48,6 +54,7 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityMountEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.hanging.HangingBreakByEntityEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
@@ -57,7 +64,9 @@ import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerInteractAtEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerItemDamageEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerPickupArrowEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
@@ -168,6 +177,8 @@ class LoginProtectionDispatchTest {
             assertThat(dispatch(server, new WorldGameRuleChangeEvent(player.getWorld(), sender, mock(GameRule.class), "false"))
                     .isCancelled()).as("game rule, %s", sender).isFalse();
         }
+        assertThat(dispatch(server, new HangingBreakByEntityEvent(mock(Painting.class), mock(Zombie.class),
+                mock(DamageSource.class))).isCancelled()).as("a painting broken by a mob").isFalse();
     }
 
     private static void assertWaiting(ServerMock server, PlayerMock player, boolean blocked) {
@@ -176,8 +187,15 @@ class LoginProtectionDispatchTest {
             assertThat(dispatch(server, new PrePlayerAttackEntityEvent(player, mock(target), true)).isCancelled())
                     .as("attack on %s", target.getSimpleName()).isEqualTo(blocked);
         }
+        for (Class<? extends Hanging> target : List.of(Painting.class, ItemFrame.class, LeashHitch.class)) {
+            assertThat(dispatch(server, new HangingBreakByEntityEvent(mock(target), player, mock(DamageSource.class)))
+                    .isCancelled()).as("breaking %s", target.getSimpleName()).isEqualTo(blocked);
+        }
         Location here = player.getLocation();
         for (Event event : List.of(
+                new PlayerPickupArrowEvent(player, mock(Item.class), mock(Arrow.class)),
+                new PlayerPickupExperienceEvent(player, mock(ExperienceOrb.class)),
+                new PlayerItemDamageEvent(player, new ItemStack(Material.IRON_SWORD), 1, 1),
                 new PlayerGameModeChangeEvent(player, GameMode.SPECTATOR,
                         PlayerGameModeChangeEvent.Cause.GAMEMODE_SWITCHER, null),
                 new WorldGameRuleChangeEvent(player.getWorld(), player, mock(GameRule.class), "false"),
