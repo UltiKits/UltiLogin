@@ -1,0 +1,22 @@
+UltiLogin 写下这个文件，表示这台服务器已经有过玩家账号。
+文件还在、存储里却读不到任何账号时，UltiLogin 会暂停注册，免得账号只是暂时读不到时，玩家重新注册出另一份。
+
+什么时候删除它：
+- 你有意清空了全部账号。
+- 你把整个插件文件夹复制给了一台新服务器。
+删除后可以马上注册，不用重启。
+
+什么时候不要删除它：存储配置有误、连错了数据库、数据文件丢失或数据库连不上。请先恢复原来的存储或备份，再重启服务器。
+
+
+UltiLogin writes this file to note that this server has had player accounts.
+While the file is here and the storage holds no account, UltiLogin pauses registration, so that players do not
+register a second account while the first one cannot be read for a time.
+
+When to delete it:
+- You cleared all accounts on purpose.
+- You copied the whole plugin folder for a new server.
+Players can register at once after that, without a restart.
+
+When not to delete it: the storage is set up wrongly, the wrong database is in use, a data file was lost or the
+database cannot be reached. Restore the original storage or a backup first, then restart the server.

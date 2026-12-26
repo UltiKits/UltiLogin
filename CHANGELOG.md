@@ -78,6 +78,16 @@ UltiLogin 4.0.3 需要 UltiTools-API 7.8.0 或更高版本。从 4.0.0 以前的
 - `verification.cooldown-seconds` in `email.yml` now also applies after a verification email that could not be sent, for
   `/regs` and `/recover`. A code from an earlier email stays usable.
 - 验证码邮件发送失败后，`email.yml` 的 `verification.cooldown-seconds` 同样生效，`/regs` 和 `/recover` 都一样。之前邮件中的验证码仍然可用。
+- Registration pauses while a server that has had accounts reads none from its storage, so that players do not register
+  a second account while the first one cannot be read for a time. Players read that registration is not
+  available right now, and the console says what to do. UltiLogin notes that a server has had accounts in
+  `plugins/UltiTools/pluginConfig/UltiLogin/accounts-exist.txt`. If you clear all accounts on purpose or copy the whole
+  plugin folder for a new server, also delete that file. When the storage is replaced by an old backup that is not
+  empty, registration does not pause. See "Registration pauses while the storage holds no account" in `README.md`.
+- 有过账号的服务器从存储里读不到任何账号时会暂停注册，免得账号只是暂时读不到时，玩家重新注册出另一份。玩家会看到现在不能注册，
+  控制台会写出处理方法。UltiLogin 用 `plugins/UltiTools/pluginConfig/UltiLogin/accounts-exist.txt` 记下服务器有过账号。
+  有意清空账号，或把整个插件文件夹复制给新服务器时，还要删除这个文件。存储被换成一份不是空的旧备份时，不会暂停注册。
+  详见 `README.md` 的「存储里没有账号时暂停注册」。
 
 ## [4.0.2] - 2026-12-25
 

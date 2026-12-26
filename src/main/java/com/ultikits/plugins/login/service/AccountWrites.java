@@ -35,6 +35,11 @@ final class AccountWrites {
         return run("read", () -> operator.query().where(column).eq(value).list());
     }
 
+    /** Whether the storage holds at least one account. Reads one row. */
+    static boolean any(DataOperator<AccountData> operator) {
+        return run("read", () -> operator.query().first() != null);
+    }
+
     static void insert(DataOperator<AccountData> operator, AccountData account) {
         run("insert", () -> {
             operator.insert(account);

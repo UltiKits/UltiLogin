@@ -200,7 +200,7 @@ public class LoginProtectionListener implements Listener {
                             return;
                         }
                         LoginGUIPage.open(player, plugin, loginService);
-                    } else {
+                    } else if (!loginService.isRegistrationPaused()) {
                         RegisterGUIPage.open(player, plugin, loginService);
                     }
                 }
@@ -842,6 +842,11 @@ public class LoginProtectionListener implements Listener {
                         player.sendMessage(loginService.text(player, ConfigTextDefaults.LOGIN_PROMPT));
                         return;
                     }
+                    // No keypad for a registration that would be refused.
+                    if (!loginService.isRegistered(uuid) && loginService.isRegistrationPaused()) {
+                        player.sendMessage(loginService.text(player, "login.auth.registration_paused"));
+                        return;
+                    }
                     // Mark this player as mid-transition before opening the new credential GUI.
                     // In real Bukkit, opening a new inventory implicitly closes whatever the
                     // player currently has open, which runs that GUI's own onClose reopen hook
@@ -887,6 +892,8 @@ public class LoginProtectionListener implements Listener {
                         player.sendMessage(loginService.text(player, "login.auth.login_no_game_password_backup"));
                     } else if (loginService.isRegistered(uuid)) {
                         player.sendMessage(loginService.text(player, ConfigTextDefaults.LOGIN_PROMPT));
+                    } else if (loginService.isRegistrationPaused()) {
+                        player.sendMessage(loginService.text(player, "login.auth.registration_paused"));
                     } else {
                         player.sendMessage(loginService.text(player, ConfigTextDefaults.REGISTER_PROMPT));
                     }

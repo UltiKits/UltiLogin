@@ -56,7 +56,9 @@ public class UltiLogin extends UltiToolsPlugin {
     }
 
     void activatePlayerLinks() {
-        getBeanRegistry().getBean(LoginService.class).registerPlayerLinkHandler();
+        LoginService loginService = getBeanRegistry().getBean(LoginService.class);
+        loginService.registerPlayerLinkHandler();
+        loginService.checkStoredAccounts();
     }
 
     @Override

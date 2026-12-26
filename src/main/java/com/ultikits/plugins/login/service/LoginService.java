@@ -60,6 +60,7 @@ public class LoginService {
     private final UltiToolsPlugin plugin;
     private final LoginConfig config;
     private final DataOperator<AccountData> dataOperator;
+    private final RegistrationGate registrationGate;
     private final Plugin bukkitPlugin;
 
     @Autowired
@@ -266,6 +267,7 @@ public class LoginService {
         this.pendingReturns = new PendingReturns(plugin);
         this.waitingCreativeMode = new WaitingCreativeMode(plugin, () -> messages);
         this.dataOperator = plugin.getDataOperator(AccountData.class);
+        this.registrationGate = new RegistrationGate(plugin, this::logText, () -> clock.getAsLong());
         this.bukkitPlugin = Bukkit.getPluginManager().getPlugin("UltiTools");
         this.playerLinkPort = new FrameworkPlayerLinkPort(plugin);
     }
@@ -561,13 +563,23 @@ public class LoginService {
         return Component.empty();
     }
     
+    /** At start: note whether this server has accounts, see {@link RegistrationGate}. */
+    public void checkStoredAccounts() {
+        registrationGate.started(dataOperator);
+    }
+
+    /** Whether new accounts are refused for now, see {@link RegistrationGate}. */
+    public boolean isRegistrationPaused() {
+        return registrationGate.paused(dataOperator);
+    }
+
     /**
      * Register a new player.
      * 
      * @param player Player to register
      * @param password Password, which must pass {@link #isPasswordValid(String)}
-     * @return true if success; false when the password is not valid, the player already has an account
-     *         or their address reached its limit, and then nothing is stored
+     * @return true if success; false when the password is not valid, the player already has an account,
+     *         their address reached its limit or registration is paused, and then nothing is stored
      */
     public boolean register(Player player, String password) {
         if (!isPasswordValid(password) || isRegistered(player.getUniqueId())) {
@@ -589,7 +601,10 @@ public class LoginService {
         String hash = hashPassword(password, salt);
         
         // Create account
-        AccountWrites.insert(dataOperator, newAccountRow(player, hash, salt, ip));
+        if (!registrationGate.insert(dataOperator, newAccountRow(player, hash, salt, ip))) {
+            player.sendMessage(text(player, "login.auth.registration_paused"));
+            return false;
+        }
         
         // Auto login after register
         completeLogin(player);
@@ -1193,6 +1208,8 @@ public class LoginService {
                 message = config.isGuiModeEnabled() ? keypadPrompt(player) : text(player, ConfigTextDefaults.LOGIN_PROMPT);
             }
             player.sendMessage(message);
+        } else if (isRegistrationPaused()) {
+            player.sendMessage(text(player, "login.auth.registration_paused"));
         } else {
             Component message = text(player, config.isGuiModeEnabled()
                     ? ConfigTextDefaults.REGISTER_PROMPT_GUI : ConfigTextDefaults.REGISTER_PROMPT);
@@ -1417,6 +1434,7 @@ public class LoginService {
         }
 
         AccountWrites.delete(dataOperator, account.getId());
+        registrationGate.accountDeleted(dataOperator);
 
         // End every session and, if online, force the player back into the unauthenticated
         // state and reinitialize their login timeout (PR #18):
@@ -2050,8 +2068,9 @@ public class LoginService {
      *       otherwise {@code not_requested}.</li>
      *   <li>No account, none requested: told it is not registered in game; {@code not_requested}.</li>
      *   <li>No account, one requested (a web registration): the row {@code /register} would create, with an empty
-     *       password hash and salt, then logged in; {@code created}. Over {@code max-register-per-ip}:
-     *       {@code registration_rejected}; a failed insert: {@code auth_plugin_unavailable}.</li>
+     *       password hash and salt, then logged in; {@code created}. Over {@code max-register-per-ip}
+     *       or while registration is paused: {@code registration_rejected}; a failed insert: {@code
+     *       auth_plugin_unavailable}.</li>
      * </ul>
      * Account reads and writes run here, on the main thread, as {@code /register}'s do. With
      * {@code ulticloud.enabled: false} nothing is created and nobody is logged in ({@code auth_plugin_unavailable}).
@@ -2090,11 +2109,12 @@ public class LoginService {
             player.sendMessage(text(player, "login.auth.ip_limit_reached"));
             return PlayerLinkPort.CompletionResult.REGISTRATION_REJECTED;
         }
-        if (!insertWebAccount(playerUuid, player.getName(), ip)) {
-            return refuse(completion, PlayerLinkPort.CompletionResult.AUTH_PLUGIN_UNAVAILABLE, player,
-                    "login.panel.account_create_failed");
+        PlayerLinkPort.CompletionResult stored = insertWebAccount(playerUuid, player.getName(), ip);
+        if (stored != PlayerLinkPort.CompletionResult.CREATED) {
+            return refuse(completion, stored, player, stored == PlayerLinkPort.CompletionResult.REGISTRATION_REJECTED
+                    ? "login.auth.registration_paused" : "login.panel.account_create_failed");
         }
-        return grant(completion, PlayerLinkPort.CompletionResult.CREATED, player);
+        return grant(completion, stored, player);
     }
 
     /**
@@ -2102,12 +2122,13 @@ public class LoginService {
      * account still obeys the creating address's cap and records that address while it is retained. After a restart
      * (or beyond the retention window) the address is unknown: the account has an empty address and skips the cap.
      * Nobody is logged in. A player online under another connection and not logged in is told to run {@code /panel}
-     * again, or, when the address limit refused the account, the {@code /register} limit line ({@code
-     * ip_limit_reached}).
+     * again, or, when the account was refused, the line {@code /register} gives for that reason ({@code
+     * ip_limit_reached} or {@code registration_paused}).
      */
     private PlayerLinkPort.CompletionResult answerLateCompletion(PlayerLinkPort.LinkCompletion completion,
                                                                   AccountData account, Player player) {
         PlayerLinkPort.CompletionResult result;
+        String refusal = "login.auth.ip_limit_reached";
         if (!completion.provisionGameAccount()) {
             result = PlayerLinkPort.CompletionResult.NOT_REQUESTED;
         } else {
@@ -2126,17 +2147,16 @@ public class LoginService {
             } else if (!ip.isEmpty() && registrationLimitReached(ip)) {
                 result = PlayerLinkPort.CompletionResult.REGISTRATION_REJECTED;
             } else {
-                result = insertWebAccount(completion.playerUuid(), completion.playerName(), ip)
-                        ? PlayerLinkPort.CompletionResult.CREATED
-                        : PlayerLinkPort.CompletionResult.AUTH_PLUGIN_UNAVAILABLE;
+                result = insertWebAccount(completion.playerUuid(), completion.playerName(), ip);
+                refusal = "login.auth.registration_paused";
             }
         }
         record(completion, result);
         if (player != null && player.isOnline() && !isLoggedIn(completion.playerUuid())) {
             if (result == PlayerLinkPort.CompletionResult.REGISTRATION_REJECTED) {
-                // Running /panel again cannot help an address at max-register-per-ip: say so, as /register and a
-                // current completion do (UltiKits/UltiLogin#74 item 4).
-                player.sendMessage(text(player, "login.auth.ip_limit_reached"));
+                // Running /panel again cannot help: name the reason, as /register and a current completion do
+                // (UltiKits/UltiLogin#74 item 4).
+                player.sendMessage(text(player, refusal));
             } else {
                 sendPanelMessage(player, "login.panel.late_completion");
             }
@@ -2170,16 +2190,19 @@ public class LoginService {
     /**
      * Create the account of a player who registered on the web: the row {@code /register} creates, with an empty
      * password hash and salt and the given address. Only called when the player has no account, so it never
-     * overwrites one. A failed write is logged and reported as {@code false}.
+     * overwrites one.
+     *
+     * @return {@code CREATED}; {@code REGISTRATION_REJECTED} while registration is paused; {@code
+     *         AUTH_PLUGIN_UNAVAILABLE} after a storage error, which is logged
      */
-    private boolean insertWebAccount(UUID playerUuid, String playerName, String ip) {
+    private PlayerLinkPort.CompletionResult insertWebAccount(UUID playerUuid, String playerName, String ip) {
         try {
-            AccountWrites.insert(dataOperator, newAccountRow(playerUuid, playerName, "", "", ip));
-            return true;
+            return registrationGate.insert(dataOperator, newAccountRow(playerUuid, playerName, "", "", ip))
+                    ? PlayerLinkPort.CompletionResult.CREATED : PlayerLinkPort.CompletionResult.REGISTRATION_REJECTED;
         } catch (RuntimeException e) {
             plugin.getLogger().error(logText("login.log.web_account_create_failed",
                     Arg.string("player", playerName), Arg.string("error", String.valueOf(e.getMessage()))));
-            return false;
+            return PlayerLinkPort.CompletionResult.AUTH_PLUGIN_UNAVAILABLE;
         }
     }
 
