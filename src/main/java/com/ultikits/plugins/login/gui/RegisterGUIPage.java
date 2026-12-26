@@ -133,6 +133,10 @@ public final class RegisterGUIPage extends CredentialGuiPage {
         String password = passwordInput.toString();
         
         if (!confirmPhase) {
+            if (!loginService.isPasswordValid(password)) {
+                player.sendMessage(loginService.getPasswordValidationError(player, password));
+                return;
+            }
             // First phase: set password
             firstPassword = password;
             confirmPhase = true;
@@ -146,7 +150,11 @@ public final class RegisterGUIPage extends CredentialGuiPage {
             // Second phase: confirm password
             if (password.equals(firstPassword)) {
                 // Passwords match, register
-                if (loginService.register(player, password)) {
+                if (!loginService.isPasswordValid(password)) {
+                    // The configured length changed since the first phase
+                    player.sendMessage(loginService.getPasswordValidationError(player, password));
+                    resetToFirstPhase();
+                } else if (loginService.register(player, password)) {
                     player.closeInventory();
                     player.sendMessage(loginService.text(player, ConfigTextDefaults.REGISTER_SUCCESS));
                 } else {

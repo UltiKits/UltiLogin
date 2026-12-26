@@ -69,7 +69,9 @@ class KeypadExitTest {
         player = new PlayerMock(server, name, uuid);
         player.setLocale(Locale.US);
         server.addPlayer(player);
-        assertThat(service.register(player, PASSWORD)).isTrue();
+        config.setGuiModeEnabled(false);
+        assertThat(service.register(player, PASSWORD)).as("an account made before the keypad was enabled").isTrue();
+        config.setGuiModeEnabled(true);
         rejoin();
     }
 
