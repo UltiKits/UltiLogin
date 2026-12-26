@@ -567,6 +567,18 @@ flying keeps hovering meanwhile and flies again afterwards. If an administrator 
 while they wait, it takes effect at the login; adventure or spectator mode takes effect at once and stays. To leave them
 in survival mode, set it after they have logged in.
 
+### 同名连接 / Connections under the same name
+
+玩家在线并已登录时，另一个地址用同一个名字连接会被拒绝，在线的玩家不受影响；同一地址的新连接会接替旧连接。
+`session-enabled: false` 时，同一地址的新连接也会被拒绝，因此玩家掉线后要等约 30 秒再重新进入。
+开启正版验证的服务器不受此影响。使用代理端时，请开启玩家地址转发，让 UltiLogin 能看到每个玩家自己的地址。
+
+While a player is online and logged in, a connection under the same name from another address is refused and the player
+stays online; a new connection from the same address takes over from the old one. With `session-enabled: false`, one
+from the same address is refused too, so a player whose connection dropped has to wait about 30 seconds before joining
+again. Servers in online mode are not affected. Behind a proxy, turn on player address forwarding so that UltiLogin
+sees each player's own address.
+
 ## 依赖
 
 - **UltiTools-API 7.8.0 or later / 7.8.0 或更高版本** (required / 必需).
@@ -598,6 +610,12 @@ in survival mode, set it after they have logged in.
   into `plugins/UltiTools/pluginConfig/UltiLogin/messages/<locale>.yml`.
 
 ## 版本历史
+
+### v4.0.3 (2026-12-26)
+
+- 修复与改进，最低框架版本不变，不需要修改配置；完整内容见 [CHANGELOG.md](CHANGELOG.md)。
+  Fixes and improvements; the minimum framework version is unchanged and no configuration change is needed. See
+  [CHANGELOG.md](CHANGELOG.md) for everything in this version.
 
 ### v4.0.2 (2026-12-25)
 
