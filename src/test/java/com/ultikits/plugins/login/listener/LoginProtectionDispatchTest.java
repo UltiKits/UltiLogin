@@ -1,5 +1,6 @@
 package com.ultikits.plugins.login.listener;
 
+import com.ultikits.plugins.login.ConnectedPlayer;
 import com.ultikits.plugins.login.UltiLogin;
 import com.ultikits.plugins.login.config.LoginConfig;
 import com.ultikits.plugins.login.service.LoginService;
@@ -94,7 +95,7 @@ class LoginProtectionDispatchTest {
 
     @Test
     void playerActionsAreBlockedUntilAuthenticationAndAgainAfterInvalidation(ServerMock server) {
-        PlayerMock player = server.addPlayer("Protected");
+        PlayerMock player = ConnectedPlayer.join(server, "Protected");
         PlayerMock peer = server.addPlayer("Control");
         assertThat(loginService.register(peer, "ControlExample7")).isTrue();
 
@@ -107,7 +108,7 @@ class LoginProtectionDispatchTest {
 
     @Test
     void commandAllowlistUsesReloadedValuesWithoutRejoining(ServerMock server) throws IOException {
-        PlayerMock player = server.addPlayer("Reloading");
+        PlayerMock player = ConnectedPlayer.join(server, "Reloading");
         assertThat(dispatch(server, new PlayerCommandPreprocessEvent(player, "/help")).isCancelled()).isTrue();
         assertThat(dispatch(server, new PlayerCommandPreprocessEvent(player, "/login test")).isCancelled()).isFalse();
 
@@ -129,7 +130,7 @@ class LoginProtectionDispatchTest {
 
     @Test
     void specialisedEntryPointsStayBlockedEvenWhenTheyHaveTheirOwnHandlerLists(ServerMock server) {
-        PlayerMock player = server.addPlayer("Specialised");
+        PlayerMock player = ConnectedPlayer.join(server, "Specialised");
         Location location = player.getLocation();
         var world = player.getWorld();
         var stand = (ArmorStand) world.spawnEntity(location, EntityType.ARMOR_STAND);
@@ -150,7 +151,7 @@ class LoginProtectionDispatchTest {
 
     @Test
     void attacksGameModeGameRulesAndSpectatingWaitForTheLogin(ServerMock server) {
-        PlayerMock player = server.addPlayer("Waiting");
+        PlayerMock player = ConnectedPlayer.join(server, "Waiting");
         assertWaiting(server, player, true);
         assertThat(loginService.register(player, "WaitingExample7")).isTrue();
         assertWaiting(server, player, false);
@@ -162,7 +163,7 @@ class LoginProtectionDispatchTest {
 
     @Test
     void otherSourcesStillChangeGameModeGameRulesAndPositionBeforeTheLogin(ServerMock server) {
-        PlayerMock player = server.addPlayer("Managed");
+        PlayerMock player = ConnectedPlayer.join(server, "Managed");
         for (var cause : PlayerGameModeChangeEvent.Cause.values()) {
             boolean own = cause == PlayerGameModeChangeEvent.Cause.GAMEMODE_SWITCHER;
             assertThat(dispatch(server, new PlayerGameModeChangeEvent(player, GameMode.ADVENTURE, cause, null))

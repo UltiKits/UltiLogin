@@ -1004,6 +1004,7 @@ class LoginProtectionListenerTest {
 
             PlayerDropItemEvent event = mock(PlayerDropItemEvent.class);
             when(event.getPlayer()).thenReturn(player);
+            when(player.isConnected()).thenReturn(true);
 
             listener.onPlayerDropItem(event);
 

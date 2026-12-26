@@ -1,6 +1,8 @@
 package com.ultikits.plugins.login.service;
 
 import com.ultikits.plugins.login.entity.AccountData;
+import com.ultikits.ultitools.entities.Comparison;
+import com.ultikits.ultitools.entities.WhereCondition;
 import com.ultikits.ultitools.exceptions.DataAccessException;
 import com.ultikits.ultitools.exceptions.ErrorCode;
 import com.ultikits.ultitools.interfaces.DataOperator;
@@ -33,6 +35,15 @@ final class AccountWrites {
     /** The account rows whose {@code column} equals {@code value}. */
     static List<AccountData> find(DataOperator<AccountData> operator, String column, String value) {
         return run("read", () -> operator.query().where(column).eq(value).list());
+    }
+
+    /**
+     * Whether the storage holds at least one account. Reads one row on every storage type. The condition holds for
+     * every row; without one, {@code page} answers nothing on JSON storage.
+     */
+    static boolean any(DataOperator<AccountData> operator) {
+        var everyRow = WhereCondition.builder().column("id").comparison(Comparison.STARTSWITH).value("").build();
+        return run("read", () -> !operator.page(1, 1, everyRow).isEmpty());
     }
 
     static void insert(DataOperator<AccountData> operator, AccountData account) {

@@ -396,6 +396,10 @@ registration limit!" and is not logged in.
 `ultilogin.changepassword` 权限。例如，使用 LuckPerms 时，在控制台执行
 `lp group default permission set ultilogin.changepassword true` 可授权默认组。
 
+请用权限插件给管理员授权，不要用 OP（`/op`）。
+
+Give administrators their permissions through a permission plugin instead of operator status (`/op`).
+
 ## 数据存储
 
 账号数据存储在 UltiTools 配置的数据存储中（JSON/SQLite/MySQL），包含以下字段：
@@ -419,6 +423,37 @@ registration limit!" and is not logged in.
 存储失败日志会给出 ULTI 码、SQLState 和驱动错误码，请按这些码查找原因。
 
 Storage failure logs give the ULTI code, the SQLState and the driver's error code: look up these codes to find the cause.
+
+### 存储里没有账号时暂停注册 / Registration pauses while the storage holds no account
+
+服务器有过账号后，UltiLogin 会写下 `plugins/UltiTools/pluginConfig/UltiLogin/accounts-exist.txt`。文件还在、存储里却读不到任何账号时，
+注册会暂停，免得账号只是暂时读不到时，玩家重新注册出另一份。`/register`、注册键盘和网页注册都一样：玩家会看到现在不能注册、
+请联系管理员，控制台会写出这个文件的完整路径和处理方法。全新的服务器没有这个文件，照常注册。
+
+- 存储配置有误、连错了数据库、数据文件丢失或数据库连不上：先恢复原来的存储或备份，**不要删除这个文件**，恢复后重启服务器。
+- 有意清空了账号：删除这个文件，玩家马上可以注册，不用重启。用 `/logadmin unregister` 删掉最后一个账号时，文件会自动删除。
+- 把整个插件文件夹复制给了新服务器：同样要删除这个文件。
+
+Once a server has had accounts, UltiLogin writes `plugins/UltiTools/pluginConfig/UltiLogin/accounts-exist.txt`. While that file is
+there and the storage holds no account, registration pauses, so that players do not register a second account
+while the first one cannot be read for a time. This covers `/register`, the registration keypad and web
+registration: the player reads that registration is not available right now and to contact an administrator, and the
+console gives the full path of the file and what to do. A new server has no such file and registers players as usual.
+
+- The storage is set up wrongly, the wrong database is in use, a data file was lost or the database cannot be reached:
+  restore the original storage or a backup first, **do not delete the file**, and restart the server afterwards.
+- You cleared the accounts on purpose: delete the file, and players can register at once, without a restart. When
+  `/logadmin unregister` deletes the last account, the file is deleted for you.
+- You copied the whole plugin folder for a new server: delete the file as well.
+
+**Known limitations / 已知限制**
+
+- 存储被换成一份**不是空的**旧备份时，不会暂停注册。
+  Registration does not pause when the storage is replaced by an old backup that is **not empty**.
+- 第一次升级到这个版本时存储已经是空的，会当作新服务器，不会暂停。
+  A storage that is already empty at the first upgrade to this version counts as a new server and does not pause.
+- 多台服务器共用一个数据库时，每台都有自己的文件：清空账号后，每台都要删除。
+  Servers that share one database each have their own file: after clearing the accounts, delete it on each of them.
 
 ## 登录模式说明
 
@@ -575,8 +610,6 @@ flying keeps hovering meanwhile and flies again afterwards. If an administrator 
 while they wait, it takes effect at the login; adventure or spectator mode takes effect at once and stays. To leave them
 in survival mode, set it after they have logged in. An administrator who was in adventure or spectator mode and leaves
 without logging in keeps that mode.
-
-Give administrators their permissions through a permission plugin instead of operator status (`/op`).
 
 ### 同名连接 / Connections under the same name
 

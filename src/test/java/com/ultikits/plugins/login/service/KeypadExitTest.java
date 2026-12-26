@@ -1,5 +1,6 @@
 package com.ultikits.plugins.login.service;
 
+import com.ultikits.plugins.login.ConnectedPlayer;
 import com.ultikits.plugins.login.UltiLogin;
 import com.ultikits.plugins.login.config.ConfigTextDefaults;
 import com.ultikits.plugins.login.config.LoginConfig;
@@ -66,7 +67,7 @@ class KeypadExitTest {
         this.server = server;
         String name = "KeypadExit" + ++sequence;
         UUID uuid = UUID.randomUUID();
-        player = new PlayerMock(server, name, uuid);
+        player = new ConnectedPlayer(server, name, uuid);
         player.setLocale(Locale.US);
         server.addPlayer(player);
         config.setGuiModeEnabled(false);
@@ -334,7 +335,7 @@ class KeypadExitTest {
     }
 
     private void join(Locale locale) {
-        PlayerMock joined = new PlayerMock(server, player.getName(), player.getUniqueId());
+        PlayerMock joined = new ConnectedPlayer(server, player.getName(), player.getUniqueId());
         joined.setLocale(locale);
         server.addPlayer(joined);
         player = joined;

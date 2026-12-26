@@ -68,7 +68,9 @@ public final class RegisterGUIPage extends CredentialGuiPage {
         });
         setButton(EXIT_SLOT, createExitIcon(), () -> runOnNextTick(() -> {
             player.closeInventory();
-            player.sendMessage(loginService.text(player, ConfigTextDefaults.REGISTER_PROMPT));
+            player.sendMessage(loginService.isRegistrationPaused()
+                    ? loginService.text(player, "login.auth.registration_paused")
+                    : loginService.text(player, ConfigTextDefaults.REGISTER_PROMPT));
         }));
         
         // Add password display
@@ -91,8 +93,8 @@ public final class RegisterGUIPage extends CredentialGuiPage {
             return;
         }
 
-        // If not registered, reopen GUI after a short delay
-        if (!loginService.isRegistered(uuid)) {
+        // If not registered, reopen GUI after a short delay, unless registration is paused
+        if (!loginService.isRegistered(uuid) && !loginService.isRegistrationPaused()) {
             // See LoginGUIPage#onClose for why this task is tracked and re-checked fresh at fire
             // time (symmetric other half of that fix).
             TaskHandle task = loginService.scheduler().entity(player).runLater(
@@ -162,6 +164,9 @@ public final class RegisterGUIPage extends CredentialGuiPage {
                 } else if (loginService.register(player, password)) {
                     player.closeInventory();
                     player.sendMessage(loginService.text(player, ConfigTextDefaults.REGISTER_SUCCESS));
+                } else if (loginService.isRegistrationPaused()) {
+                    // The refusal named the reason; onClose leaves the keypad closed.
+                    player.closeInventory();
                 } else {
                     player.sendMessage(loginService.text(player, "login.auth.register_failed"));
                     resetToFirstPhase();

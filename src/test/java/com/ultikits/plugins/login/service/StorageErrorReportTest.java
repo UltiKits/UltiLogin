@@ -186,7 +186,8 @@ class StorageErrorReportTest {
         UUID id = player.getUniqueId();
         outsideFormat.add(player.getName());
         List<Runnable> lookups = List.of(() -> service.isRegistered(id), () -> service.getAccount(id),
-                () -> service.isRegisteredByName(player.getName()), () -> service.getAccountByName(player.getName()));
+                () -> service.isRegisteredByName(player.getName()), () -> service.getAccountByName(player.getName()),
+                service::isRegistrationPaused);
         execute("ALTER TABLE login_accounts RENAME TO login_accounts_away");
         try {
             for (Runnable lookup : lookups) {
