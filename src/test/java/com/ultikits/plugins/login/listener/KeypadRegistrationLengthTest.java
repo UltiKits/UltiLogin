@@ -158,7 +158,7 @@ class KeypadRegistrationLengthTest {
 
     @ParameterizedTest(name = "\"{0}\"")
     @ValueSource(strings = {"", "1", "111"})
-    @DisplayName("an account with an empty or short password still logs in on the keypad")
+    @DisplayName("an account whose password is shorter than the configured length still logs in on the keypad")
     void existingShortPassword(String password) {
         assertThat(service.register(player, "1234")).isTrue();
         assertThat(service.changePassword(player.getUniqueId(), "1234", password)).isTrue();

@@ -444,6 +444,9 @@ Storage failure logs give the ULTI code, the SQLState and the driver's error cod
 只保留 `l` 也一样。玩家点退出之后才删掉并重载的，玩家下次发言或执行未放行的命令时键盘会重新弹出。
 已自行修改过 `messages.login-prompt-gui` 的服务器，聊天提示保持你写的文字，可以在其中用 `{LENGTH}` 表示位数。
 
+以前用键盘注册、密码位数不够的玩家，请让其用 `/changepassword <旧密码> <新密码> <确认>` 重新设一个密码（需要 `ultilogin.changepassword` 权限），
+或由管理员执行 `/logadmin reset <玩家> <密码>` 重设。
+
 **Servers that switched from command mode to GUI mode**: an older password can contain letters or have another length, and
 the number pad cannot enter it. The chat prompt shown with the keypad, the Exit button and the reply to a wrong try all
 say: password not N digits? Click Exit, then type `/login <password>` (N is `gui-mode.password-length`). After Exit the
@@ -455,6 +458,10 @@ logging in, so the built-in texts do not mention it and the keypad comes back af
 If you remove it and reload after a player clicked Exit, the keypad comes back when that player next chats or runs a
 command that is not allowed. If you wrote your own `messages.login-prompt-gui`, it is shown as you wrote it; `{LENGTH}`
 in it stands for the number of digits.
+
+Ask players whose keypad password is shorter than the configured length to set a new one with
+`/changepassword <old password> <new password> <confirm>` (permission `ultilogin.changepassword`), or set it for them with
+`/logadmin reset <player> <password>`.
 
 ## 安全机制
 

@@ -65,8 +65,12 @@ UltiLogin 4.0.3 需要 UltiTools-API 7.8.0 或更高版本。从 4.0.0 以前的
   控制台会记录玩家名和被拒绝的地址，同一玩家每分钟最多一行。在线但还没登录的玩家照旧可以被接替；开启正版验证的服务器不受影响。
 - Registering needs a password of the configured length on the keypad too: with too few digits, Confirm shows the
   required number of digits and the player goes on typing. Existing accounts log in as before, whatever the length of
-  their password.
+  their password. Ask players whose keypad password is shorter than the configured length to set a new one with
+  `/changepassword <old password> <new password> <confirm>` (permission `ultilogin.changepassword`), or set it for them
+  with `/logadmin reset <player> <password>`.
 - 用数字键盘注册时，密码同样必须是配置的位数：位数不够时点确认，会提示需要几位数字，玩家可以接着输入。已有账号不论密码长短，都照常登录。
+  以前用键盘注册、位数不够的玩家，请让其用 `/changepassword <旧密码> <新密码> <确认>` 重新设一个密码（需要 `ultilogin.changepassword` 权限），
+  或由管理员执行 `/logadmin reset <玩家> <密码>` 重设。
 - `verification.cooldown-seconds` in `email.yml` now also applies after a verification email that could not be sent, for
   `/regs` and `/recover`. A code from an earlier email stays usable.
 - 验证码邮件发送失败后，`email.yml` 的 `verification.cooldown-seconds` 同样生效，`/regs` 和 `/recover` 都一样。之前邮件中的验证码仍然可用。
