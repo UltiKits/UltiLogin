@@ -38,7 +38,9 @@ public class LoginCommand extends BaseCommandExecutor {
         
         // Check if registered
         if (!loginService.isRegistered(player.getUniqueId())) {
-            player.sendMessage(loginService.text(player, ConfigTextDefaults.NOT_REGISTERED));
+            player.sendMessage(loginService.isRegistrationPaused()
+                    ? loginService.text(player, "login.auth.registration_paused")
+                    : loginService.text(player, ConfigTextDefaults.NOT_REGISTERED));
             return;
         }
         

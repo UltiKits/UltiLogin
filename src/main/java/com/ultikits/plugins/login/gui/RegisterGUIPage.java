@@ -68,7 +68,9 @@ public final class RegisterGUIPage extends CredentialGuiPage {
         });
         setButton(EXIT_SLOT, createExitIcon(), () -> runOnNextTick(() -> {
             player.closeInventory();
-            player.sendMessage(loginService.text(player, ConfigTextDefaults.REGISTER_PROMPT));
+            player.sendMessage(loginService.isRegistrationPaused()
+                    ? loginService.text(player, "login.auth.registration_paused")
+                    : loginService.text(player, ConfigTextDefaults.REGISTER_PROMPT));
         }));
         
         // Add password display

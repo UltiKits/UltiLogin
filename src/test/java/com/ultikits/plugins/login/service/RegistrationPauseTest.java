@@ -47,6 +47,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -70,6 +71,7 @@ class RegistrationPauseTest {
     private static final String NOT_WRITTEN = "Could not write";
     private static final String NOT_DELETED = "Could not delete";
     private static final int ONE = 10;
+    private static final int EXIT = 42;
     private static int sequence;
 
     @Autowired private UltiLogin module;
@@ -223,6 +225,40 @@ class RegistrationPauseTest {
         assertPausedFor(player);
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"login ExampleNew7", "keypad exit", "web sign-in"})
+    @DisplayName("a player who is not registered is not told to register")
+    void otherReplies(String action) throws Exception {
+        config.setGuiModeEnabled("keypad exit".equals(action));
+        PlayerMock player = join();
+        advance(20);
+        if ("web sign-in".equals(action)) {
+            requestLink(player, "sign-in");
+        }
+        lostAccounts();
+        lines(player);
+        switch (action) {
+            case "keypad exit" -> server.getPluginManager().callEvent(new InventoryClickEvent(player.getOpenInventory(),
+                    SlotType.CONTAINER, EXIT, ClickType.LEFT, InventoryAction.PICKUP_ALL));
+            case "web sign-in" -> assertThat(complete(player, "sign-in", false)).isEqualTo(CompletionResult.NOT_REQUESTED);
+            default -> server.dispatchCommand(player, action);
+        }
+        advance(40);
+
+        assertThat(lines(player)).contains(PAUSED).noneMatch(line -> line.toLowerCase(Locale.ROOT).contains("/register")
+                || line.contains("register first"));
+        assertThat(keypadOpen(player)).isFalse();
+    }
+
+    @Test
+    @DisplayName("/login names the reason when it is asked directly, too")
+    void loginResult() {
+        lostAccounts();
+        PlayerMock player = join();
+        assertThat(PlainTextComponentSerializer.plainText().serialize(service.login(player, PASSWORD).getMessage()))
+                .isEqualTo(PAUSED);
+    }
+
     @Test
     @DisplayName("a web registration for the connection that asked is refused")
     void currentWebRegistrationIsPaused() throws Exception {
@@ -304,7 +340,7 @@ class RegistrationPauseTest {
     @DisplayName("a failed read at start changes nothing and does not stop the module")
     void failedReadAtStart() throws Exception {
         DataOperator<AccountData> failing = spy(operator);
-        doThrow(new IllegalStateException("unreachable")).when(failing).query();
+        doThrow(new IllegalStateException("unreachable")).when(failing).page(anyInt(), anyInt(), any());
         useOperator(failing);
         restart();
         assertThat(marker).doesNotExist();
@@ -322,7 +358,7 @@ class RegistrationPauseTest {
         lines(player);
         Files.writeString(marker, "note");
         DataOperator<AccountData> failing = spy(operator);
-        doThrow(new IllegalStateException("unreachable")).when(failing).query();
+        doThrow(new IllegalStateException("unreachable")).when(failing).page(anyInt(), anyInt(), any());
         useOperator(failing);
 
         assertThat(catchThrowable(() -> service.register(player, PASSWORD)))
@@ -394,7 +430,7 @@ class RegistrationPauseTest {
         DataOperator<AccountData> failing = spy(operator);
         org.mockito.Mockito.doAnswer(call -> {
             operator.delById((String) call.getArgument(0));
-            doThrow(new IllegalStateException("unreachable")).when(failing).query();
+            doThrow(new IllegalStateException("unreachable")).when(failing).page(anyInt(), anyInt(), any());
             return null;
         }).when(failing).delById(any());
         useOperator(failing);
@@ -494,9 +530,14 @@ class RegistrationPauseTest {
     }
 
     private CompletionResult complete(PlayerMock player, String linkId) {
+        return complete(player, linkId, true);
+    }
+
+    private CompletionResult complete(PlayerMock player, String linkId, boolean provision) {
         service.registerPlayerLinkHandler();
         var answer = handler.onCompleted(new PlayerLinkPort.LinkCompletion("completion-" + player.getName(), linkId,
-                LinkProof.WEB_REGISTRATION, player.getUniqueId(), player.getName(), true, "WebFixture"));
+                provision ? LinkProof.WEB_REGISTRATION : LinkProof.LINKED_WEB_ACCOUNT, player.getUniqueId(),
+                player.getName(), provision, provision ? "WebFixture" : null));
         advance(1);
         assertThat(answer).isCompleted();
         return answer.join();

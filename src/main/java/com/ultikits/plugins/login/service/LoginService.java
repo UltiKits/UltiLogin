@@ -656,7 +656,8 @@ public class LoginService {
         
         AccountData account = getAccount(player.getUniqueId());
         if (account == null) {
-            return new LoginResult(false, text(player, ConfigTextDefaults.NOT_REGISTERED));
+            return new LoginResult(false, isRegistrationPaused() ? text(player, "login.auth.registration_paused")
+                    : text(player, ConfigTextDefaults.NOT_REGISTERED));
         }
 
         // An account created on the web has no game password. Refuse before any hash comparison, so
@@ -2101,7 +2102,7 @@ public class LoginService {
         }
         if (!provision) {
             return refuse(completion, PlayerLinkPort.CompletionResult.NOT_REQUESTED, player,
-                    "login.panel.not_registered_in_game");
+                    isRegistrationPaused() ? "login.auth.registration_paused" : "login.panel.not_registered_in_game");
         }
         String ip = getPlayerIp(player);
         if (registrationLimitReached(ip)) {
