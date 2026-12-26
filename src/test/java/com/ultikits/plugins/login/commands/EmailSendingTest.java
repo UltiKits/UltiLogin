@@ -124,7 +124,7 @@ class EmailSendingTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"refused", "failed", "threw", "no future"})
-    @DisplayName("a mail that could not be sent gets the same reply as before and leaves no code")
+    @DisplayName("a mail that could not be sent gets the same reply as before, leaves no code and starts the cooldown")
     void failedMail(String failure) throws Exception {
         if ("threw".equals(failure)) {
             when(mail.sendVerificationCodeEmailAsync(anyString(), anyString(), anyString(), anyInt()))
@@ -146,6 +146,9 @@ class EmailSendingTest {
                 }
                 tick();
                 assertReply("login.email.send_failed");
+                run(command);
+                assertCooldown();
+                endCooldown();
             }
             run(recovery ? "recover " + FIRST + RESET : "regs " + FIRST);
             assertReply("login.email.no_pending");
@@ -225,6 +228,8 @@ class EmailSendingTest {
         assertReply("login.email.sending");
         endMail(false);
         assertReply("login.email.send_failed");
+        run("recover");
+        assertCooldown();
 
         run("recover " + FIRST + RESET);
         assertReply("login.recover.success");
