@@ -75,6 +75,8 @@ public class LoginService {
 
     private final PendingReturns pendingReturns;
 
+    private final WaitingCreativeMode waitingCreativeMode;
+
     // Sessions (IP:UUID -> last login time)
     private final Map<String, Long> sessions = new ConcurrentHashMap<>();
 
@@ -261,6 +263,7 @@ public class LoginService {
         this.plugin = plugin;
         this.config = config;
         this.pendingReturns = new PendingReturns(plugin);
+        this.waitingCreativeMode = new WaitingCreativeMode(plugin, () -> messages);
         this.dataOperator = plugin.getDataOperator(AccountData.class);
         this.bukkitPlugin = Bukkit.getPluginManager().getPlugin("UltiTools");
         this.playerLinkPort = new FrameworkPlayerLinkPort(plugin);
@@ -881,9 +884,32 @@ public class LoginService {
     }
 
     /**
-     * Reapply the no-session protections -- a temporary blindness effect, and a teleport to the
-     * configured spawn location -- that an unauthenticated player already receives on join, for a
-     * player whose credentials have just been revoked while connected.
+     * Whether creative mode, which something is about to give this player, has to wait until they have logged in. It is
+     * then remembered for {@link #completeLogin(Player)}. Only for a player whose join was handled: the server may also
+     * set a game mode while it loads a player's data, before the join.
+     *
+     * @param player a player who has not logged in
+     * @return true for an administrator
+     */
+    public boolean postponeCreativeMode(Player player) {
+        return loggedInPlayers.containsKey(player.getUniqueId()) && waitingCreativeMode.postpone(player);
+    }
+
+    /**
+     * Something put a player who has not logged in into another mode than creative. The login leaves that mode as it is.
+     *
+     * @param player a player who has not logged in
+     */
+    public void onGameModeChangedBeforeLogin(Player player) {
+        if (loggedInPlayers.containsKey(player.getUniqueId())) {
+            waitingCreativeMode.changed(player);
+        }
+    }
+
+    /**
+     * Reapply the no-session protections -- survival mode for an administrator in creative mode, a
+     * temporary blindness effect, and a teleport to the configured spawn location -- that an
+     * unauthenticated player already receives on join, for a player whose credentials have just been revoked while connected.
      * <p>
      * {@code forceReauthenticationIfOnline} (PR #18): before this fix, revoking an online
      * player's session (account deletion, an administrative password reset, or a self-service
@@ -910,6 +936,10 @@ public class LoginService {
         LoginProtectionListener.dispatchOnMainThread(player, plugin, bukkitPlugin, this, () -> {
             if (!player.isOnline()) {
                 return;
+            }
+            // Dispatched from another thread, this may run after the player has logged in again.
+            if (!isLoggedIn(player.getUniqueId())) {
+                waitingCreativeMode.hold(player);
             }
             if (config.isBlindEffect()) {
                 player.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, Integer.MAX_VALUE, 0, false, false));
@@ -1120,6 +1150,7 @@ public class LoginService {
         loggedInPlayers.put(uuid, false);
         joinTimes.put(uuid, clock.getAsLong());
         dismissedLoginKeypads.remove(uuid);
+        waitingCreativeMode.joined(player);
         
         // Check session
         if (hasValidSession(player)) {
@@ -1209,6 +1240,9 @@ public class LoginService {
 
         // Remove blind effect
         player.removePotionEffect(PotionEffectType.BLINDNESS);
+
+        // Before the return, so a player who was flying does not fall there.
+        waitingCreativeMode.release(player);
 
         // A pending return survives changes to the spawn setting.
         pendingReturns.restore(player);

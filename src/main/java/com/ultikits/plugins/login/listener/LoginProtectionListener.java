@@ -9,9 +9,13 @@ import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.annotations.EventListener;
 import com.ultikits.ultitools.scheduling.Ticks;
 import com.ultikits.ultitools.text.Arg;
+import com.destroystokyo.paper.event.player.PlayerStartSpectatingEntityEvent;
 import io.papermc.paper.event.player.AsyncChatEvent;
+import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
+import io.papermc.paper.event.world.WorldGameRuleChangeEvent;
 
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.util.BoundingBox;
@@ -90,27 +94,22 @@ import java.util.UUID;
  *
  * <h2>Priority, and who gets the last word</h2>
  *
- * Every handler here runs at {@link EventPriority#LOWEST} with no {@code ignoreCancelled}, which is
+ * Every handler that refuses an action runs at {@link EventPriority#LOWEST} with no {@code ignoreCancelled}, which is
  * this class's long-standing convention and is deliberate: it lets another plugin see these events
  * after this listener and make its own decision. The consequence, recorded so it is not a surprise, is
  * that a plugin listening at {@code HIGH}/{@code HIGHEST} can call {@code setCancelled(false)} and
  * undo any protection here. Raising the priority would stop that, but would also start overriding
- * other plugins' deliberate allowances, so it is not changed unilaterally.
+ * other plugins' deliberate allowances, so it is not changed unilaterally. The two handlers that keep track of an
+ * administrator's game mode ({@link #onCreativeModeBeforeLogin}, {@link #onGameModeChangedBeforeLogin}) run late and
+ * ignore cancelled events instead: a change that another plugin refused must not be remembered.
  *
  * <h2>Events deliberately left uncovered</h2>
  *
- * Three subclasses of events handled here declare their own {@code HandlerList} and are left
- * uncovered on purpose. The same three, with the same reasons, are listed in that test's
+ * Two subclasses of events handled here declare their own {@code HandlerList} and are left
+ * uncovered on purpose. The same two, with the same reasons, are listed in that test's
  * {@code DELIBERATELY_UNCOVERED} map:
  * <ul>
- *   <li>{@link PlayerTeleportEvent} — this module teleports unauthenticated players itself
- *   ({@code LoginService#applyNoSessionProtections} sends them to the configured spawn while still
- *   unauthenticated, recording the original location to restore on login). Cancelling teleports for
- *   unauthenticated players would break this module's own spawn protection, and would stop an
- *   operator rescuing a stuck player with {@code /tp}. A teleport is not player-initiated world
- *   mutation, and {@link #onPlayerMove} already freezes walking.</li>
- *   <li>{@link PlayerPortalEvent} — a subclass of {@link PlayerTeleportEvent}, excluded for that
- *   reason plus one of its own: an unauthenticated player may rejoin inside a portal block or
+ *   <li>{@link PlayerPortalEvent} — an unauthenticated player may rejoin inside a portal block or
  *   fall into a portal below them, since descending is allowed. This movement listener does not
  *   cancel portal teleports; cancelling them could trap a player inside the portal until they
  *   log in there.</li>
@@ -118,6 +117,11 @@ import java.util.UUID;
  *   inventory state. Chat itself is already cancelled by {@link #onPlayerChat}, and the class is
  *   {@code @Deprecated} in {@code paper-api} 1.21.11.</li>
  * </ul>
+ * Of {@link PlayerTeleportEvent} only the {@code SPECTATE} cause is refused ({@link #onPlayerTeleport}). The others
+ * stay allowed on purpose: this module teleports unauthenticated players itself
+ * ({@code LoginService#applyNoSessionProtections} sends them to the configured spawn while still unauthenticated,
+ * recording the original location to restore on login), and an operator must be able to rescue a stuck player with
+ * {@code /tp}. {@link #onPlayerMove} already freezes walking.
  *
  * @author wisdomme
  * @version 1.1.0
@@ -666,6 +670,62 @@ public class LoginProtectionListener implements Listener {
     public void onPlayerDamageEntity(EntityDamageByEntityEvent event) {
         if (event.getDamager() instanceof Player) {
             cancelIfNotLoggedIn((Player) event.getDamager(), event);
+        }
+    }
+
+    /** An unauthenticated player's attack on any entity does nothing. {@link #onPlayerDamageEntity} works beside it. */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onPlayerAttackEntity(PrePlayerAttackEntityEvent event) {
+        cancelIfNotLoggedIn(event.getPlayer(), event);
+    }
+
+    /** An unauthenticated player cannot change game rules. Changes made by the console or a plugin are not affected. */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onGameRuleChange(WorldGameRuleChangeEvent event) {
+        if (event.getCommandSender() instanceof Player) {
+            cancelIfNotLoggedIn((Player) event.getCommandSender(), event);
+        }
+    }
+
+    /** An unauthenticated spectator cannot teleport to an entity. No other teleport is refused; see the class comment. */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onPlayerTeleport(PlayerTeleportEvent event) {
+        if (event.getCause() == PlayerTeleportEvent.TeleportCause.SPECTATE) {
+            cancelIfNotLoggedIn(event.getPlayer(), event);
+        }
+    }
+
+    /** An unauthenticated spectator cannot take the view of an entity. */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onPlayerStartSpectating(PlayerStartSpectatingEntityEvent event) {
+        cancelIfNotLoggedIn(event.getPlayer(), event);
+    }
+
+    /**
+     * An unauthenticated player cannot change their own game mode. A game mode set by an administrator, another plugin
+     * or the server is not refused here.
+     */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onGameModeSwitcher(PlayerGameModeChangeEvent event) {
+        if (event.getCause() == PlayerGameModeChangeEvent.Cause.GAMEMODE_SWITCHER) {
+            cancelIfNotLoggedIn(event.getPlayer(), event);
+        }
+    }
+
+    /** Creative mode given to an administrator who has not logged in waits for the login. */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onCreativeModeBeforeLogin(PlayerGameModeChangeEvent event) {
+        if (event.getNewGameMode() == GameMode.CREATIVE && shouldCancel(event.getPlayer())
+                && loginService.postponeCreativeMode(event.getPlayer())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** Any other game mode given before the login takes effect and stays after it. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onGameModeChangedBeforeLogin(PlayerGameModeChangeEvent event) {
+        if (event.getNewGameMode() != GameMode.CREATIVE && shouldCancel(event.getPlayer())) {
+            loginService.onGameModeChangedBeforeLogin(event.getPlayer());
         }
     }
     

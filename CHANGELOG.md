@@ -5,6 +5,27 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Changed
+
+- An administrator in creative mode is now in survival mode until they have logged in, and then back in creative mode.
+  One who was flying keeps hovering meanwhile and flies again afterwards. Leaving without logging in, a crash or a
+  restart changes nothing about that, and a remembered session keeps creative mode without any change. If you set
+  creative mode for them while they wait, it takes effect at the login; adventure or spectator mode takes effect at once
+  and stays. To leave them in survival mode, set it after they have logged in.
+- 创造模式的管理员登录前暂时是生存模式，登录后恢复创造模式。原来在飞的会保持悬停，登录后继续飞行。没登录就退出、服务器崩溃或重启都不影响恢复；
+  会话自动登录的玩家一直是创造模式，不会变化。等待登录期间把其改成创造模式，登录后生效；改成冒险或旁观模式，立即生效并保持不变。
+  想让其登录后留在生存模式，请等登录后再改。
+- Players who are not logged in cannot attack any entity, including paintings, item frames, armor stands, end crystals,
+  boats and minecarts.
+- 未登录的玩家不能攻击任何实体，包括画、展示框、盔甲架、末影水晶、船和矿车。
+- Players who are not logged in cannot change their game mode or game rules, and in spectator mode they cannot teleport
+  to an entity or take its view. Game modes, game rules and teleports set by the console, an administrator or another
+  plugin work as before.
+- 未登录的玩家不能改变自己的游戏模式和游戏规则；处于旁观模式时，不能传送到实体，也不能进入实体视角。控制台、管理员或其他插件设置的
+  游戏模式、游戏规则和传送照常生效。
+
 ## [4.0.2] - 2026-12-25
 
 UltiLogin 4.0.2 requires UltiTools-API 7.8.0 or later. When updating from a version before 4.0.0, first read each of

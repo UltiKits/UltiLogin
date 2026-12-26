@@ -165,6 +165,8 @@ class LoginProtectionEventCoverageTest {
                     "org.bukkit.event.player.PlayerEditBookEvent",
                     "org.bukkit.event.block.SignChangeEvent",
                     "org.bukkit.event.entity.EntityDamageByEntityEvent",
+                    "io.papermc.paper.event.player.PrePlayerAttackEntityEvent",
+                    "io.papermc.paper.event.world.WorldGameRuleChangeEvent",
                     // Paper's own namespaces, added after a review measured them as uncovered
                     // client-intent entry points.
                     "io.papermc.paper.event.player.PlayerPickItemEvent",
@@ -186,6 +188,10 @@ class LoginProtectionEventCoverageTest {
                     // so riding is refused (mount) and a moving vehicle drops them (backstop).
                     "org.bukkit.event.entity.EntityMountEvent",
                     "org.bukkit.event.vehicle.VehicleMoveEvent",
+                    // Game mode, and a spectator's teleport and view.
+                    "org.bukkit.event.player.PlayerGameModeChangeEvent",
+                    "org.bukkit.event.player.PlayerTeleportEvent",
+                    "com.destroystokyo.paper.event.player.PlayerStartSpectatingEntityEvent",
                     "org.bukkit.event.player.AsyncPlayerChatEvent",
                     "io.papermc.paper.event.player.AsyncChatEvent",
                     "org.bukkit.event.player.PlayerCommandPreprocessEvent",
@@ -209,29 +215,16 @@ class LoginProtectionEventCoverageTest {
      * <p><strong>Keyed on the registration class — the {@code HandlerList} an event is dispatched on —
      * not on the exact event class name</strong>. An exclusion is a decision about a dispatch list,
      * because a single handler on that list would receive every event that rides it; so keying on the
-     * class name enumerated instances of one decision and needed a new entry every time Paper added a
-     * family member. Keyed this way, one entry for {@code PlayerTeleportEvent}'s list covers {@code
-     * PlayerTeleportEvent} and {@code PlayerTeleportEndGatewayEvent} today and the next member
-     * automatically.
+     * class name would enumerate instances of one decision and need a new entry every time Paper adds a
+     * family member.
      */
     private static final Map<String, String> DELIBERATELY_UNCOVERED;
 
     static {
         Map<String, String> uncovered = new LinkedHashMap<String, String>();
-        uncovered.put("org.bukkit.event.player.PlayerTeleportEvent",
-                "Everything dispatched on PlayerTeleportEvent's HandlerList, which at paper-api"
-                        + " 1.21.11 is PlayerTeleportEvent itself and"
-                        + " com.destroystokyo.paper.event.player.PlayerTeleportEndGatewayEvent."
-                        + " This module teleports unauthenticated players itself: LoginService"
-                        + "#applyNoSessionProtections sends them to the configured spawn while they are"
-                        + " still unauthenticated, and records the original location to restore on"
-                        + " login. Cancelling teleports for unauthenticated players would break the"
-                        + " module's own spawn protection, and would also stop an operator rescuing a"
-                        + " stuck player with /tp. A teleport is not player-initiated world mutation,"
-                        + " and onPlayerMove already freezes walking.");
         uncovered.put("org.bukkit.event.player.PlayerPortalEvent",
-                "A subclass of PlayerTeleportEvent, excluded for the same reason, plus one of its"
-                        + " own: an unauthenticated player may rejoin inside a portal block or fall"
+                "Only a spectator's teleport is refused among the teleports, and an unauthenticated"
+                        + " player may rejoin inside a portal block or fall"
                         + " into a portal below them, since descending is allowed. This movement"
                         + " listener does not cancel portal teleports; cancelling them could trap a"
                         + " player inside the portal until they log in there.");
@@ -483,6 +476,10 @@ class LoginProtectionEventCoverageTest {
                 // Excluded by the dispatch list it rides, not by its own name: one entry therefore
                 // covers a whole event family, including members added later.
                 Class<?> divertedList = registrationClass(classForName(diverted));
+                // Diverted from one handler, but delivered to the handler of the list it does ride.
+                if (divertedList != null && handled.contains(divertedList.getName())) {
+                    continue;
+                }
                 if (divertedList != null && DELIBERATELY_UNCOVERED.containsKey(divertedList.getName())) {
                     continue;
                 }

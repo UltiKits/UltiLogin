@@ -15,6 +15,7 @@ import com.ultikits.ultitools.testkit.time.TestTime;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.GameMode;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.junit.jupiter.api.BeforeEach;
@@ -277,6 +278,23 @@ class EmailCommandDispatchTest {
         loginService.invalidateSession(player.getUniqueId());
         assertThat(loginService.login(player, PASSWORD).isSuccess()).isFalse();
         assertThat(loginService.login(player, "ExampleNew7").isSuccess()).isTrue();
+    }
+
+    @Test
+    void creativeModeComesBackAfterARecovery(ServerMock server) throws Exception {
+        allowDelivery();
+        register();
+        storeVerifiedAddress(player);
+        player.setOp(true);
+        player.setGameMode(GameMode.CREATIVE);
+        loginService.invalidateSession(player.getUniqueId());
+        assertThat(player.getGameMode()).isEqualTo(GameMode.SURVIVAL);
+        dispatch(server, "recover", "login.recover.email_sent");
+        assertThat(player.getGameMode()).isEqualTo(GameMode.SURVIVAL);
+
+        dispatch(server, "recover " + CODE + " ExampleNew7 ExampleNew7", "login.recover.success");
+
+        assertThat(player.getGameMode()).isEqualTo(GameMode.CREATIVE);
     }
 
     @Test

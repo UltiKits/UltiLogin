@@ -12,6 +12,7 @@ import com.ultikits.ultitools.text.Messages;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockbukkit.mockbukkit.ServerMock;
@@ -100,6 +101,23 @@ class PlayerLinkDispatchTest {
                 .isEqualTo(CompletionResult.NOT_REQUESTED);
         assertThat(service.isLoggedIn(player.getUniqueId())).isTrue();
         assertThat(service.hasPendingPanelRequest(player.getUniqueId())).isFalse();
+    }
+
+    @Test
+    void creativeModeComesBackAfterAWebSignIn(ServerMock server) throws Exception {
+        PlayerMock player = server.addPlayer("LinkedCreative");
+        assertThat(service.register(player, OLD_PASSWORD)).isTrue();
+        player.setOp(true);
+        player.setGameMode(GameMode.CREATIVE);
+        service.invalidateSession(player.getUniqueId());
+        assertThat(player.getGameMode()).isEqualTo(GameMode.SURVIVAL);
+        link(server, player, "creative", false, true, Set.of(LinkProof.LINKED_WEB_ACCOUNT));
+        assertThat(player.getGameMode()).isEqualTo(GameMode.SURVIVAL);
+
+        complete(server, player, "creative", LinkProof.LINKED_WEB_ACCOUNT, false);
+
+        assertThat(service.isLoggedIn(player.getUniqueId())).isTrue();
+        assertThat(player.getGameMode()).isEqualTo(GameMode.CREATIVE);
     }
 
     @Test
