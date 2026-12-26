@@ -124,7 +124,12 @@ public final class LoginGUIPage extends CredentialGuiPage {
                             && loginService.isRegistered(uuid)
                             && !loginService.isLoggedIn(uuid)
                             && !loginService.hasNoGamePassword(uuid)) {
-                        new LoginGUIPage(player, plugin, loginService).open();
+                        if (loginService.getConfig().isGuiModeEnabled()) {
+                            new LoginGUIPage(player, plugin, loginService).open();
+                        } else {
+                            // Keypad mode was turned off by a reload: the chat prompt takes over.
+                            loginService.presentCredentialPrompt(player);
+                        }
                     }
                 }
             );

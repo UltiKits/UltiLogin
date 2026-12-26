@@ -103,7 +103,12 @@ public final class RegisterGUIPage extends CredentialGuiPage {
                             && !loginService.isCredentialGuiTransitioning(uuid)
                             && !loginService.isCredentialGuiOpen(uuid)
                             && !loginService.isRegistered(uuid)) {
-                        new RegisterGUIPage(player, plugin, loginService).open();
+                        if (loginService.getConfig().isGuiModeEnabled()) {
+                            new RegisterGUIPage(player, plugin, loginService).open();
+                        } else {
+                            // Keypad mode was turned off by a reload: the chat prompt takes over.
+                            loginService.presentCredentialPrompt(player);
+                        }
                     }
                 }
             );

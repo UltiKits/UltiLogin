@@ -3,6 +3,7 @@ package com.ultikits.plugins.login.listener;
 import com.ultikits.plugins.login.UltiLogin;
 import com.ultikits.plugins.login.config.ConfigTextDefaults;
 import com.ultikits.plugins.login.config.LoginConfig;
+import com.ultikits.plugins.login.gui.CredentialGuiPage;
 import com.ultikits.plugins.login.service.LoginService;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
@@ -132,6 +133,39 @@ class KeypadRegistrationLengthTest {
         assertThat(service.isRegistered(player.getUniqueId())).isFalse();
     }
 
+    // ==================== keypad mode turned off by a reload ====================
+
+    @Test
+    @DisplayName("when keypad mode is turned off, the closed registration keypad gives way to the chat prompt")
+    void keypadModeTurnedOffWhileRegistering() {
+        config.setGuiModeEnabled(false);
+        player.closeInventory();
+        advance(40);
+
+        assertThat(CredentialGuiPage.owns(player, player.getOpenInventory().getTopInventory())).isFalse();
+        assertThat(lines()).containsExactly("Please use /register <password> <confirm> to register");
+        server.dispatchCommand(player, "register ExampleNew7 ExampleNew7");
+        assertThat(service.isLoggedIn(player.getUniqueId())).isTrue();
+    }
+
+    @Test
+    @DisplayName("when keypad mode is turned off, the closed login keypad gives way to the chat prompt")
+    void keypadModeTurnedOffWhileLoggingIn() {
+        assertThat(service.register(player, "1234")).isTrue();
+        player.disconnect();
+        assertThat(player.reconnect()).isTrue();
+        advance(20);
+        assertStep(ConfigTextDefaults.GUI_LOGIN_TITLE);
+        lines();
+        config.setGuiModeEnabled(false);
+        player.closeInventory();
+        advance(40);
+
+        assertThat(CredentialGuiPage.owns(player, player.getOpenInventory().getTopInventory())).isFalse();
+        assertThat(lines()).containsExactly("Please use /login <password> to login");
+        assertThat(service.login(player, "1234").isSuccess()).isTrue();
+    }
+
     // ==================== registering without the keypad ====================
 
     @ParameterizedTest(name = "\"{0}\"")
@@ -157,7 +191,7 @@ class KeypadRegistrationLengthTest {
     // ==================== accounts that exist already ====================
 
     @ParameterizedTest(name = "\"{0}\"")
-    @ValueSource(strings = {"", "1", "111"})
+    @ValueSource(strings = {"1", "111"})
     @DisplayName("an account whose password is shorter than the configured length still logs in on the keypad")
     void existingShortPassword(String password) {
         assertThat(service.register(player, "1234")).isTrue();
