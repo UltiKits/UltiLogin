@@ -6,6 +6,7 @@ import com.ultikits.ultitools.UltiTools;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.config.ConfigOverride;
+import com.ultikits.ultitools.testkit.time.TestTime;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.event.EventPriority;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 import org.mockito.MockedStatic;
@@ -318,6 +320,32 @@ class CreativeModeBeforeLoginTest {
         assertThat(player.getGameMode()).isEqualTo(GameMode.CREATIVE);
     }
 
+    // ==================== made an administrator meanwhile ====================
+
+    @ParameterizedTest(name = "waiting for a web sign-in: {0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("a creative player who becomes an administrator while waiting is in survival mode within a second")
+    void becomesAdministrator(boolean webSignIn) {
+        PaperPlayer player = registered(GameMode.CREATIVE, false);
+        player.setFlying(true);
+        join(player);
+        if (webSignIn) {
+            // The login countdown is held while a web sign-in is open.
+            assertThat(service.requestPanelLink(player)).isNotNull();
+        }
+        player.setOp(true);
+        assertThat(player.getGameMode()).as("control").isEqualTo(GameMode.CREATIVE);
+
+        new TestTime(server).advanceTicks(20);
+
+        assertThat(player.getGameMode()).isEqualTo(GameMode.SURVIVAL);
+        assertThat(player.isFlying()).isTrue();
+        assertThat(service.login(player, PASSWORD).isSuccess()).isTrue();
+        assertThat(player.getGameMode()).isEqualTo(GameMode.CREATIVE);
+        new TestTime(server).advanceTicks(40);
+        assertThat(player.getGameMode()).as("after the login").isEqualTo(GameMode.CREATIVE);
+    }
+
     // ==================== the server's forced game mode ====================
 
     @ParameterizedTest(name = "{0}")
@@ -372,8 +400,11 @@ class CreativeModeBeforeLoginTest {
         join(player);
         assertThat(player.getGameMode()).isEqualTo(GameMode.CREATIVE);
         assertThat(player.isOnline()).isTrue();
+        new TestTime(server).advanceTicks(100);
         assertThat(warnings).filteredOn(line -> line.contains(player.getName())).singleElement().asString()
                 .contains(player.getName() + " has not logged in and is still in creative mode");
+        join(leave(player));
+        assertThat(warnings).as("once for each join").filteredOn(line -> line.contains(player.getName())).hasSize(2);
         assertThat(service.login(player, PASSWORD).isSuccess()).isTrue();
         assertThat(player.getGameMode()).isEqualTo(GameMode.CREATIVE);
     }
@@ -413,6 +444,11 @@ class CreativeModeBeforeLoginTest {
 
     private void join(PaperPlayer player) {
         assertThat(player.reconnect()).isTrue();
+    }
+
+    private static PaperPlayer leave(PaperPlayer player) {
+        player.disconnect();
+        return player;
     }
 
     private void leaveAndLoad(PaperPlayer player) {

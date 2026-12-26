@@ -166,6 +166,10 @@ class LoginProtectionEventCoverageTest {
                     "org.bukkit.event.block.SignChangeEvent",
                     "org.bukkit.event.entity.EntityDamageByEntityEvent",
                     "io.papermc.paper.event.player.PrePlayerAttackEntityEvent",
+                    "org.bukkit.event.hanging.HangingBreakByEntityEvent",
+                    "org.bukkit.event.player.PlayerPickupArrowEvent",
+                    "com.destroystokyo.paper.event.player.PlayerPickupExperienceEvent",
+                    "org.bukkit.event.player.PlayerItemDamageEvent",
                     "io.papermc.paper.event.world.WorldGameRuleChangeEvent",
                     // Paper's own namespaces, added after a review measured them as uncovered
                     // client-intent entry points.

@@ -560,12 +560,16 @@ UltiLogin 启用期间会在服务器日志（Log4j 根日志器）上挂一个�
 ### 登录前的创造模式 / Creative mode before the login
 
 处于创造模式的管理员，登录前会暂时是生存模式，登录后恢复创造模式；原来在飞的会保持悬停，登录后继续飞行。等待登录期间由管理员或其他插件改成
-创造模式的，登录后生效；改成冒险或旁观模式的，立即生效，登录后保持不变。想让其登录后留在生存模式，请等登录后再改。
+创造模式的，登录后生效；改成冒险或旁观模式的，立即生效，登录后保持不变。想让其登录后留在生存模式，请等登录后再改。原来是冒险或旁观模式的管理员没登录就退出的，
+保持原来的模式。
 
 An administrator in creative mode is in survival mode until they log in, and then back in creative mode; one who was
 flying keeps hovering meanwhile and flies again afterwards. If an administrator or another plugin sets creative mode
 while they wait, it takes effect at the login; adventure or spectator mode takes effect at once and stays. To leave them
-in survival mode, set it after they have logged in.
+in survival mode, set it after they have logged in. An administrator who was in adventure or spectator mode and leaves
+without logging in keeps that mode.
+
+Give administrators their permissions through a permission plugin instead of operator status (`/op`).
 
 ### 同名连接 / Connections under the same name
 
