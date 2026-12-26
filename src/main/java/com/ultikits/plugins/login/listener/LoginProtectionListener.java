@@ -648,7 +648,10 @@ public class LoginProtectionListener implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerDropItem(PlayerDropItemEvent event) {
-        cancelIfNotLoggedIn(event.getPlayer(), event);
+        // What the server drops for a player who has left belongs on the ground.
+        if (shouldCancel(event.getPlayer()) && event.getPlayer().isConnected()) {
+            event.setCancelled(true);
+        }
     }
     
     @EventHandler(priority = EventPriority.LOWEST)

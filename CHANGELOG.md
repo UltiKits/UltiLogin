@@ -88,6 +88,10 @@ UltiLogin 4.0.3 需要 UltiTools-API 7.8.0 或更高版本。从 4.0.0 以前的
   控制台会写出处理方法。UltiLogin 用 `plugins/UltiTools/pluginConfig/UltiLogin/accounts-exist.txt` 记下服务器有过账号。
   有意清空账号，或把整个插件文件夹复制给新服务器时，还要删除这个文件。存储被换成一份不是空的旧备份时，不会暂停注册。
   详见 `README.md` 的「存储里没有账号时暂停注册」。
+- Items that a player leaves in the crafting grid of their inventory when they disconnect now drop where they stood. They
+  were lost before. An item on the cursor drops there too.
+- 玩家断线时留在背包合成格里的物品，现在会掉在下线的位置。之前这些物品会丢失。
+  鼠标上拿着的物品也掉在那里。
 
 ## [4.0.2] - 2026-12-25
 
