@@ -1,6 +1,7 @@
 package com.ultikits.plugins.login;
 
 import com.destroystokyo.paper.event.player.PlayerRecipeBookClickEvent;
+import com.destroystokyo.paper.event.player.PlayerStartSpectatingEntityEvent;
 import com.ultikits.plugins.login.config.LoginConfig;
 import com.ultikits.plugins.login.listener.LoginProtectionListener;
 import com.ultikits.plugins.login.listener.LoginProtectionPaperListener;
@@ -15,6 +16,8 @@ import com.ultikits.ultitools.testkit.time.TestTime;
 import io.papermc.paper.event.player.PlayerOpenSignEvent;
 import io.papermc.paper.event.player.PlayerPickItemEvent;
 import io.papermc.paper.event.player.PlayerSwapWithEquipmentSlotEvent;
+import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
+import io.papermc.paper.event.world.WorldGameRuleChangeEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -24,8 +27,10 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.entity.EntityMountEvent;
 import org.bukkit.event.player.PlayerEvent;
+import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.RegisteredListener;
 import org.junit.jupiter.api.AfterEach;
@@ -103,6 +108,18 @@ class PaperProtectionCompatibilityTest {
                         assertThat(handler.isIgnoringCancelled()).isFalse();
                     });
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(classes = {PrePlayerAttackEntityEvent.class, PlayerStartSpectatingEntityEvent.class,
+            WorldGameRuleChangeEvent.class, PlayerTeleportEvent.class, PlayerGameModeChangeEvent.class})
+    void attackSpectatorGameRuleAndGameModeEventsReachTheCoreListenerAtLowestPriority(Class<? extends Event> type)
+            throws Exception {
+        assertThat(liveHandlers.getOrDefault(handlers(type), new RegisteredListener[0]))
+                .as(type.getSimpleName())
+                .filteredOn(handler -> handler.getListener() instanceof LoginProtectionListener
+                        && handler.getPriority() == EventPriority.LOWEST)
+                .singleElement().satisfies(handler -> assertThat(handler.isIgnoringCancelled()).isFalse());
     }
 
     @Test

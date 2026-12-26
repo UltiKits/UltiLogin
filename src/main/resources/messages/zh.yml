@@ -149,6 +149,7 @@ login.log.config_value_replaced: "<file>：'<key>' 的值为 <value>，本模块
 login.log.config_built_in_text: "内置文字"
 login.log.config_reload_refused: "<file> 中有本模块无法使用的值（<value>）。本文件的设置没有改动，继续使用原来的设置。请改正文件后再次重载；如果在此之前重启服务器，这些键会改用内置默认值。"
 login.log.prompt_skipped_disabling: "插件正在停用，已跳过向 <player> 显示登录或注册提示"
+login.log.creative_mode_kept: "<player> 尚未登录，但仍处于创造模式：其他插件拒绝了改为生存模式"
 login.log.account_email_update_failed: "更新账号邮箱失败"
 login.log.email_unbound: "<operator> 清除了玩家 <player> 绑定的邮箱。"
 login.log.email_send_error: "验证码邮件未能发送：<error>"

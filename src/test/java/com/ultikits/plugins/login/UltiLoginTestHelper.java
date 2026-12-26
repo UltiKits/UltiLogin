@@ -8,6 +8,7 @@ import com.ultikits.ultitools.interfaces.impl.logger.PluginLogger;
 import org.bukkit.Bukkit;
 import org.bukkit.Server;
 import org.bukkit.entity.Player;
+import org.bukkit.persistence.PersistentDataContainer;
 import org.mockbukkit.mockbukkit.MockBukkit;
 
 import java.lang.reflect.Field;
@@ -272,6 +273,8 @@ public final class UltiLoginTestHelper {
         lenient().when(player.getUniqueId()).thenReturn(uuid);
         lenient().when(player.hasPermission(anyString())).thenReturn(true);
         lenient().when(player.isOnline()).thenReturn(true);
+        // Every real player has one; this one is always empty.
+        lenient().when(player.getPersistentDataContainer()).thenReturn(mock(PersistentDataContainer.class));
 
         // Mock IP address
         InetSocketAddress address = new InetSocketAddress("127.0.0.1", 25565);

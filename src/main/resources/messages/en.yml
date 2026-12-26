@@ -149,6 +149,7 @@ login.log.config_value_replaced: "<file>: '<key>' is <value>, which this module 
 login.log.config_built_in_text: "the built-in text"
 login.log.config_reload_refused: "<file> has values this module cannot use (<value>). The settings of this file were not changed: the ones that were in use stay in use. Correct the file and reload again. If the server restarts before that, the module uses the built-in default for each of these keys."
 login.log.prompt_skipped_disabling: "Skipped presenting the credential prompt to <player> because the plugin is disabling"
+login.log.creative_mode_kept: "<player> has not logged in and is still in creative mode, because another plugin refused the change to survival mode"
 login.log.account_email_update_failed: "Failed to update account email"
 login.log.email_unbound: "<operator> cleared the email address bound to <player>."
 login.log.email_send_error: "A verification email could not be sent: <error>"

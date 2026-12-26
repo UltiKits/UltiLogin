@@ -7,12 +7,18 @@ import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.config.ConfigOverride;
 import com.ultikits.ultitools.testkit.time.TestTime;
+import com.destroystokyo.paper.event.player.PlayerPickupExperienceEvent;
 import com.destroystokyo.paper.event.player.PlayerRecipeBookClickEvent;
+import com.destroystokyo.paper.event.player.PlayerStartSpectatingEntityEvent;
 import io.papermc.paper.event.player.PlayerOpenSignEvent;
 import io.papermc.paper.event.player.PlayerPickBlockEvent;
 import io.papermc.paper.event.player.PlayerPickEntityEvent;
 import io.papermc.paper.event.player.PlayerSwapWithEquipmentSlotEvent;
+import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
+import io.papermc.paper.event.world.WorldGameRuleChangeEvent;
 import net.kyori.adventure.text.Component;
+import org.bukkit.GameMode;
+import org.bukkit.GameRule;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -20,10 +26,24 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.Sign;
 import org.bukkit.block.sign.Side;
+import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.damage.DamageSource;
 import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Arrow;
+import org.bukkit.entity.Boat;
+import org.bukkit.entity.EnderCrystal;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
+import org.bukkit.entity.ExperienceOrb;
+import org.bukkit.entity.Hanging;
 import org.bukkit.entity.Item;
+import org.bukkit.entity.ItemFrame;
+import org.bukkit.entity.LeashHitch;
+import org.bukkit.entity.Minecart;
+import org.bukkit.entity.Painting;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Zombie;
 import org.bukkit.event.Cancellable;
 import org.bukkit.event.Event;
 import org.bukkit.event.block.Action;
@@ -34,19 +54,26 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityMountEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.hanging.HangingBreakByEntityEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerEditBookEvent;
+import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerInteractAtEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerItemDamageEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerPickupArrowEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.BookMeta;
+import org.bukkit.metadata.FixedMetadataValue;
 import org.bukkit.util.Vector;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
@@ -57,6 +84,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 @UltiToolsTest(value = UltiLogin.class, config = @ConfigOverride(module = UltiLogin.class,
         entity = LoginConfig.class, key = "gui-mode.enabled", value = "false"))
@@ -118,6 +146,64 @@ class LoginProtectionDispatchTest {
         assertSpecialisedActions(server, player, stand, stack, block, sign, book, lines, true);
         assertThat(loginService.register(player, "SpecialisedExample7")).isTrue();
         assertSpecialisedActions(server, player, stand, stack, block, sign, book, lines, false);
+    }
+
+    @Test
+    void attacksGameModeGameRulesAndSpectatingWaitForTheLogin(ServerMock server) {
+        PlayerMock player = server.addPlayer("Waiting");
+        assertWaiting(server, player, true);
+        assertThat(loginService.register(player, "WaitingExample7")).isTrue();
+        assertWaiting(server, player, false);
+        loginService.invalidateSession(player.getUniqueId());
+        assertWaiting(server, player, true);
+        player.setMetadata("NPC", new FixedMetadataValue(server.getPluginManager().getPlugin("UltiTools"), true));
+        assertWaiting(server, player, false);
+    }
+
+    @Test
+    void otherSourcesStillChangeGameModeGameRulesAndPositionBeforeTheLogin(ServerMock server) {
+        PlayerMock player = server.addPlayer("Managed");
+        for (var cause : PlayerGameModeChangeEvent.Cause.values()) {
+            boolean own = cause == PlayerGameModeChangeEvent.Cause.GAMEMODE_SWITCHER;
+            assertThat(dispatch(server, new PlayerGameModeChangeEvent(player, GameMode.ADVENTURE, cause, null))
+                    .isCancelled()).as("game mode, %s", cause).isEqualTo(own);
+        }
+        for (var cause : TeleportCause.values()) {
+            boolean own = cause == TeleportCause.SPECTATE;
+            assertThat(dispatch(server, new PlayerTeleportEvent(player, player.getLocation(), player.getLocation(), cause))
+                    .isCancelled()).as("teleport, %s", cause).isEqualTo(own);
+        }
+        for (CommandSender sender : java.util.Arrays.asList(server.getConsoleSender(), null)) {
+            assertThat(dispatch(server, new WorldGameRuleChangeEvent(player.getWorld(), sender, mock(GameRule.class), "false"))
+                    .isCancelled()).as("game rule, %s", sender).isFalse();
+        }
+        assertThat(dispatch(server, new HangingBreakByEntityEvent(mock(Painting.class), mock(Zombie.class),
+                mock(DamageSource.class))).isCancelled()).as("a painting broken by a mob").isFalse();
+    }
+
+    private static void assertWaiting(ServerMock server, PlayerMock player, boolean blocked) {
+        for (Class<? extends Entity> target : List.of(Painting.class, ItemFrame.class, Boat.class, Minecart.class,
+                ArmorStand.class, EnderCrystal.class, Zombie.class, Player.class)) {
+            assertThat(dispatch(server, new PrePlayerAttackEntityEvent(player, mock(target), true)).isCancelled())
+                    .as("attack on %s", target.getSimpleName()).isEqualTo(blocked);
+        }
+        for (Class<? extends Hanging> target : List.of(Painting.class, ItemFrame.class, LeashHitch.class)) {
+            assertThat(dispatch(server, new HangingBreakByEntityEvent(mock(target), player, mock(DamageSource.class)))
+                    .isCancelled()).as("breaking %s", target.getSimpleName()).isEqualTo(blocked);
+        }
+        Location here = player.getLocation();
+        for (Event event : List.of(
+                new PlayerPickupArrowEvent(player, mock(Item.class), mock(Arrow.class)),
+                new PlayerPickupExperienceEvent(player, mock(ExperienceOrb.class)),
+                new PlayerItemDamageEvent(player, new ItemStack(Material.IRON_SWORD), 1, 1),
+                new PlayerGameModeChangeEvent(player, GameMode.SPECTATOR,
+                        PlayerGameModeChangeEvent.Cause.GAMEMODE_SWITCHER, null),
+                new WorldGameRuleChangeEvent(player.getWorld(), player, mock(GameRule.class), "false"),
+                new PlayerTeleportEvent(player, here, here, TeleportCause.SPECTATE),
+                new PlayerStartSpectatingEntityEvent(player, player, mock(Zombie.class)))) {
+            dispatch(server, event);
+            assertThat(((Cancellable) event).isCancelled()).as(event.getEventName()).isEqualTo(blocked);
+        }
     }
 
     private static void assertSpecialisedActions(ServerMock server, PlayerMock player, ArmorStand stand,

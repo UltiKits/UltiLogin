@@ -12,7 +12,7 @@ UltiLogin 是 UltiTools 插件系统的登录验证模块，为 Minecraft 服务
 - ✅ **玩家注册/登录** - 支持命令和 GUI 两种模式
 - ✅ **会话保持** - 同一 IP 短期内免重复登录
 - ✅ **密码安全** - SHA-256 + Salt 加密存储
-- ✅ **登录保护** - 未登录时限制所有操作
+- ✅ **登录保护** - 未登录时限制所有操作；创造模式的管理员登录前暂时是生存模式，登录后恢复
 - ✅ **超时踢出** - 登录超时自动踢出
 
 ### 安全特性
@@ -556,6 +556,20 @@ UltiLogin 启用期间会在服务器日志（Log4j 根日志器）上挂一个�
 - 基于 IP + UUID 组合标识会话
 - 会话有效期内无需重复登录
 - 适用于短时间内重连的情况
+
+### 登录前的创造模式 / Creative mode before the login
+
+处于创造模式的管理员，登录前会暂时是生存模式，登录后恢复创造模式；原来在飞的会保持悬停，登录后继续飞行。等待登录期间由管理员或其他插件改成
+创造模式的，登录后生效；改成冒险或旁观模式的，立即生效，登录后保持不变。想让其登录后留在生存模式，请等登录后再改。原来是冒险或旁观模式的管理员没登录就退出的，
+保持原来的模式。
+
+An administrator in creative mode is in survival mode until they log in, and then back in creative mode; one who was
+flying keeps hovering meanwhile and flies again afterwards. If an administrator or another plugin sets creative mode
+while they wait, it takes effect at the login; adventure or spectator mode takes effect at once and stays. To leave them
+in survival mode, set it after they have logged in. An administrator who was in adventure or spectator mode and leaves
+without logging in keeps that mode.
+
+Give administrators their permissions through a permission plugin instead of operator status (`/op`).
 
 ## 依赖
 
