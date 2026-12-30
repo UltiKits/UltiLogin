@@ -12,6 +12,10 @@ import com.ultikits.ultitools.testkit.ui.TestDialogs;
 import com.ultikits.ultitools.text.Text;
 import com.ultikits.ultitools.ui.Notice;
 import com.ultikits.ultitools.ui.UiService;
+import com.ultikits.ultitools.ui.layout.FormPage;
+import com.ultikits.ultitools.ui.layout.Theme;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerResourcePackStatusEvent;
 import org.bukkit.event.player.PlayerResourcePackStatusEvent.Status;
@@ -49,13 +53,13 @@ class CredentialDialogTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void freshFieldsAndSharedAuthentication(boolean plain, ServerMock server, TestDialogs dialogs, CapturedLog log) {
-        // TestDialogs normally draws a panel. Force the framework's native fallback with a custom italic title.
+        // TestDialogs normally draws a panel. Force the framework's native fallback with a title with a combining mark.
         var login = config.getGuiLoginTitle();
         var register = config.getGuiRegisterTitle();
         try {
             if (plain) {
-                config.setGuiLoginTitle("&oLogin");
-                config.setGuiRegisterTitle("&oRegister");
+                config.setGuiLoginTitle("Logi\u0301n");
+                config.setGuiRegisterTitle("Regi\u0301ster");
             }
             var player = join(server, plain ? "PlainDialog" : "PanelDialog");
             var id = player.getUniqueId();
@@ -93,6 +97,40 @@ class CredentialDialogTest {
         } finally {
             config.setGuiLoginTitle(login);
             config.setGuiRegisterTitle(register);
+        }
+    }
+
+    @Test
+    void darkPanelsUsePlainCaptionsAndKeepTheOriginalFallbackTitle(ServerMock server, TestDialogs dialogs) {
+        var original = config.getGuiRegisterTitle();
+        try {
+            config.setGuiRegisterTitle("&0&oCreate\naccount");
+            var player = join(server, "DarkPanel");
+            var prompts = new CredentialDialogs(service);
+            var feedback = Component.text("Wrong\npassword", NamedTextColor.DARK_BLUE);
+            for (boolean registered : new boolean[]{false, true}) {
+                var layout = prompts.form(player, new CredentialDialogs.State(registered, feedback),
+                        prompts.fields(player));
+                assertThat(layout.explicitTheme()).isEqualTo(Theme.DARK);
+                assertThat(layout.title()).isEqualTo(Text.plain(registered ? "Enter Password" : "Create account"));
+                var form = ((FormPage<?>) layout.root()).form();
+                assertThat(form.explicitTheme()).isEqualTo(Theme.DARK);
+                assertThat(form.submit()).isEqualTo(Text.plain(registered ? "Log in" : "Register"));
+                assertThat(form.inputs().getFirst().label()).isEqualTo(Text.plain("Password"));
+                assertThat(form.status()).isEqualTo(Text.plain("Wrong password"));
+                assertThat(form.icon()).isNull();
+                if (!registered) {
+                    assertThat(form.inputs().getLast().label()).isEqualTo(Text.plain("Confirm password"));
+                    assertThat(form.title()).isEqualTo(layout.title());
+                    assertThat(layout.fallback().title()).isEqualTo(Text.literal(
+                            service.text(player, com.ultikits.plugins.login.config.ConfigTextDefaults.GUI_REGISTER_TITLE)));
+                    assertThat(layout.fallback().status()).isEqualTo(Text.literal(feedback));
+                }
+            }
+            assertThat(dialogs.layout(player)).isPresent();
+            assertThat(dialogs.current(player).orElseThrow().title()).isEqualTo("Create account");
+        } finally {
+            config.setGuiRegisterTitle(original);
         }
     }
 

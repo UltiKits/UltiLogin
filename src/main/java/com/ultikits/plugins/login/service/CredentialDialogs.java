@@ -7,6 +7,7 @@ import com.ultikits.ultitools.text.Text;
 import com.ultikits.ultitools.ui.Ack;
 import com.ultikits.ultitools.ui.CloseCause;
 import com.ultikits.ultitools.ui.Form;
+import com.ultikits.ultitools.ui.FormResponse;
 import com.ultikits.ultitools.ui.Layout;
 import com.ultikits.ultitools.ui.TextInput;
 import com.ultikits.ultitools.ui.UiPage;
@@ -14,7 +15,9 @@ import com.ultikits.ultitools.ui.UiResult;
 import com.ultikits.ultitools.ui.UiService;
 import com.ultikits.ultitools.ui.UiSession;
 import com.ultikits.ultitools.ui.layout.FormPage;
+import com.ultikits.ultitools.ui.layout.Theme;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
@@ -32,31 +35,50 @@ final class CredentialDialogs {
         this.service = service;
     }
 
-    private record State(boolean registered, Component feedback) {}
+    record State(boolean registered, Component feedback) {}
 
     // Transient action only. Never put a FormResponse in state, a result or a diagnostic.
     record Submit(String password, String confirmation) {
         @Override public String toString() { return "Submit[redacted]"; }
     }
 
-    private Layout<Submit> form(Player player, State state) {
+    // Both appearances must use the same immutable, empty input handles (identity, not key).
+    record Fields(TextInput password, TextInput confirm) {
+        Submit read(FormResponse response, boolean registered) {
+            return new Submit(response.get(password), registered ? null : response.get(confirm));
+        }
+    }
+
+    Fields fields(Player player) {
+        return new Fields(input(player, "password", "login.dialog.password"),
+                input(player, "confirm", "login.dialog.confirm"));
+    }
+
+    Layout<FormResponse> form(Player player, State state, Fields fields) {
         var title = state.registered ? ConfigTextDefaults.GUI_LOGIN_TITLE : ConfigTextDefaults.GUI_REGISTER_TITLE;
-        var password = input(player, "password", "login.dialog.password");
-        var confirm = input(player, "confirm", "login.dialog.confirm");
-        var form = Form.builder(Text.literal(service.text(player, title)))
-                .addBody(Text.literal(service.text(player, "login.dialog.warning")))
-                .input(password)
-                .submit(Text.literal(service.text(player, state.registered ? "login.dialog.login" : "login.dialog.register")));
-        if (!state.registered) form.input(confirm);
-        if (state.feedback != null) form.status(Text.literal(state.feedback));
+        var heading = service.text(player, title);
+        var warning = service.text(player, "login.dialog.warning");
+        var submit = caption(service.text(player, state.registered ? "login.dialog.login" : "login.dialog.register"));
         // Framework validation retries repopulate inputs. Only the service validates, on a fresh form each time.
-        return FormPage.of(form.build(), response -> new Submit(response.get(password),
-                state.registered ? null : response.get(confirm))).build();
+        var panel = content(state, fields, caption(heading), caption(warning), submit, true);
+        var plain = content(state, fields, Text.literal(heading), Text.literal(warning), submit, false);
+        return FormPage.of(panel, response -> response).theme(Theme.DARK).fallback(plain).build();
+    }
+
+    private static Form content(State state, Fields fields, Text title, Text warning, Text submit, boolean panel) {
+        var form = Form.builder(title).theme(Theme.DARK).addBody(warning).input(fields.password).submit(submit);
+        if (!state.registered) form.input(fields.confirm);
+        if (state.feedback != null) form.status(panel ? caption(state.feedback) : Text.literal(state.feedback));
+        return form.build();
+    }
+
+    private static Text caption(Component text) {
+        return Text.plain(PlainTextComponentSerializer.plainText().serialize(text).replaceAll("\\R", " "));
     }
 
     private TextInput input(Player player, String key, String label) {
         // Never silently truncate to today's registration limit: older passwords can be longer.
-        return TextInput.builder(key, Text.literal(service.text(player, label))).maxLength(256).build();
+        return TextInput.builder(key, caption(service.text(player, label))).maxLength(256).build();
     }
 
     private boolean waiting(Player player) {
@@ -81,13 +103,14 @@ final class CredentialDialogs {
         }
         long generation = service.credentialGeneration(id);
         var world = player.getWorld();
+        var fields = fields(player);
         var session = UiPage.of(new State(registered, null))
-                .view(state -> form(player, state))
+                .view(state -> form(player, state, fields))
                 .on((state, submission) -> {
                     if (!waiting(player) || player.isDead() || player.getWorld() != world
                             || generation != service.credentialGeneration(id)
                             || !service.getConfig().useDialog()) return UiPage.end();
-                    return submit(player, state, submission);
+                    return submit(player, state, fields.read(submission, state.registered));
                 }).show(ui, player);
         sessions.put(id, session);
         session.result().thenAccept(result -> {
