@@ -54,6 +54,14 @@ public class LoginConfig extends DefaultingConfigEntity {
     
     // ==================== GUI 模式设置 ====================
 
+    @ConfigEntry(path = "dialog-enabled", comment = "{login.config.comment.dialog.enabled}")
+    private boolean dialogEnabled = false;
+
+    /** An existing keypad configuration always keeps its numeric password policy. */
+    public boolean useDialog() {
+        return dialogEnabled && !guiModeEnabled;
+    }
+
     @ConfigEntry(path = "gui-mode.enabled", comment = "{login.config.comment.gui.mode.enabled}")
     private boolean guiModeEnabled = false;
 

@@ -1,6 +1,6 @@
 # UltiLogin
 
-[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-7.8.0%2B-blue)](https://github.com/UltiKits/UltiTools-Reborn)
+[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-7.15.0%2B-blue)](https://github.com/UltiKits/UltiTools-Reborn)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 UltiLogin 是 UltiTools 插件系统的登录验证模块，为 Minecraft 服务器提供安全的玩家认证系统。
@@ -9,7 +9,7 @@ UltiLogin 是 UltiTools 插件系统的登录验证模块，为 Minecraft 服务
 
 ### 核心功能
 
-- ✅ **玩家注册/登录** - 支持命令和 GUI 两种模式
+- ✅ **玩家注册/登录** - 支持命令、数字键盘和对话框
 - ✅ **会话保持** - 同一 IP 短期内免重复登录
 - ✅ **密码安全** - SHA-256 + Salt 加密存储
 - ✅ **登录保护** - 未登录时限制所有操作；创造模式的管理员登录前暂时是生存模式，登录后恢复
@@ -232,7 +232,7 @@ UltiCloud 连不上时用的备用密码：玩家登录后用 `/setpassword` 设
   (a generated password) and `logadmin reset <player> <password>` both reply with the new password, so the operator
   can pass it on. Run from the server console, that reply is written to `logs/latest.log` and mirrored to the panel log
   stream, with UltiTools-API 7.8.0 and 7.9.0 alike. Run the reset in game: the reply goes only to the operator
-  who ran it, and the command line itself is logged as `/logadmin reset ******` (UltiKits/UltiLogin#57).
+  who ran it, and the command line itself is logged by default as `/logadmin ***` (UltiKits/UltiLogin#57).
 - **The framework logs the address it sends a code to; UltiTools-API 7.9.0 shortens it.** `/regs <email>` and
   `/recover` send their codes through UltiTools-API, which writes a line to the console and `logs/latest.log` after each
   successful send. With 7.8.0 the line holds the full address: `Email sent successfully to: <address>`; a failed send
@@ -272,8 +272,8 @@ UltiCloud 连不上时用的备用密码：玩家登录后用 `/setpassword` 设
   （UltiKits/UltiLogin#57、#136；[框架修复](https://github.com/UltiKits/UltiTools-Reborn/pull/868)）。
 - **在服务器控制台执行的密码重置会在回复中显示新密码。** `logadmin reset <玩家>`（随机生成密码）和
   `logadmin reset <玩家> <密码>` 都会在回复中给出新密码，以便管理员转告玩家。在服务器控制台执行时，这条回复会写入 `logs/latest.log`
-  并同步到面板日志流，UltiTools-API 7.8.0 和 7.9.0 都是如此。请在游戏内执行重置：回复只发给执行命令的管理员，命令行本身记录为
-  `/logadmin reset ******`（UltiKits/UltiLogin#57）。
+  并同步到面板日志流，UltiTools-API 7.8.0 和 7.9.0 都是如此。请在游戏内执行重置：回复只发给执行命令的管理员，命令行本身默认记录为
+  `/logadmin ***`（UltiKits/UltiLogin#57）。
 - **框架会记录验证码邮件的收件地址，UltiTools-API 7.9.0 只显示缩略地址。** `/regs <邮箱>` 和 `/recover` 通过 UltiTools-API
   发送验证码；每次发信成功后，框架会在控制台和 `logs/latest.log` 写入一行日志。使用 7.8.0 时，该行带有完整地址：
   `Email sent successfully to: <地址>`；发信失败时会记录邮件服务器返回的错误，其中也可能带有完整地址。使用 7.9.0 时，
@@ -294,6 +294,7 @@ session-timeout: 30         # 会话过期时间（分钟）
 max-register-per-ip: 0      # 同一IP最大注册数（0为不限制，默认关闭；见下方说明）
 
 # ==================== GUI 模式设置 ====================
+dialog-enabled: false       # 关闭数字键盘时可启用对话框。输入的密码会以明文显示。
 gui-mode:
   enabled: false            # 启用GUI登录模式
   password-length: 4        # GUI 模式密码长度为 1–9 位，默认 4 位，每位可输入 0–9
@@ -463,6 +464,25 @@ console gives the full path of the file and what to do. A new server has no such
 - 密码长度可配置（默认 6-32 字符）
 - 支持任意字符作为密码
 
+### 登录对话框（可选） / Optional login dialogs
+
+在 `login.yml` 中设 `dialog-enabled: true` 并保留 `gui-mode.enabled: false`。两个选项同时启用时，数字键盘优先。
+**对话框会明文显示密码。** 登录输入一次，注册输入两次。提交失败后会显示原因并清空输入框。按 Esc 或点「离开」后，窗口会再次弹出。
+点「改用命令」会丢弃输入，聊天栏会提示当前可用的命令。重连或凭据变更前窗口保持关闭，登录限制和超时仍生效。
+邮箱找回已启用、账号已绑定并验证邮箱且有权限时，可按提示使用 `/recover`。密码含空格时，用命令要给每个密码参数加双引号。
+请关闭服务器 DEBUG 日志，避免记录提交的密码。材质包加载结束时窗口可能刷新，请等加载完成再输入。
+拒绝材质包仍能使用普通对话框。请在 `allowed-commands` 保留 `login` 和 `register`，让看不到窗口的玩家可以使用命令。
+
+Set `dialog-enabled: true` in `login.yml` and leave `gui-mode.enabled: false`. The keypad takes precedence if both are enabled.
+**Passwords are visible as you type.** Enter the password once to log in and twice to register. A failed attempt shows the reason
+and clears the fields. Esc and Leave bring the form back after a short delay. **Use commands** discards edits and shows
+available commands in chat. The form stays closed until reconnect or a credential change. Restrictions and the login timeout still apply.
+The hint includes `/recover` when allowed for an account with a verified address and email delivery enabled.
+Quote each password containing spaces in commands, for example `/login "two words"`.
+Keep server DEBUG logging off because it can record submitted passwords. Wait for resource packs to finish loading before typing,
+as a refresh clears unfinished input. Declining the resource pack
+gives you a plain dialog. Keep `login` and `register` in `allowed-commands` for clients that cannot display dialogs.
+
 ### GUI 模式（可选）
 
 - 玩家加入后自动弹出 GUI 界面
@@ -566,8 +586,8 @@ logger) that replaces the arguments of its password and email-code commands with
 `/register`, `/reg`, `/changepassword`, `/changepw`, `/cpw`, `/setpassword`, `/setpw`, `/recover`, `/regs` (an email
 address or a verification code), and `/logadmin reset` (also `/loginadmin reset`), in any letter case and with or
 without a namespace such as `ultitools:`. The console then shows
-`Steve issued server command: /login ******`, so a login attempt stays visible without its password. Other commands
-are logged unchanged (a command of another plugin with one of these names is masked too). The list comes from the
+`Steve issued server command: /login ******`, so a login attempt stays visible without its password. The filter also covers
+commands of other plugins with the same names. The list comes from the
 commands' own declarations, so a new alias is covered automatically. The filter is removed when the module is
 unloaded. If the server's logging is not Log4j Core, the module logs a warning at start-up and these lines are not
 masked. The cases the filter cannot cover are listed under "Known limitations" above.
@@ -576,14 +596,15 @@ The module also registers `/login`, `/l`, `/register`, `/reg`, `/changepassword`
 `/cpw`, `/setpassword`, `/setpw`, `/recover`, `/logadmin`, `/loginadmin` and `/regs` with the framework, which replaces
 their arguments with `***` in everything it sends to UltiCloud (the panel log stream, error reports, chat).
 That same registration also masks the framework's own remote-command echo, blocked/failure lines and
-remote-action audit targets as `logadmin ***` for a reset. Player-command lines in the local console and log
-files use the module's own `******` mask. The command's own reply is unchanged (see "Known limitations").
+remote-action audit targets as `logadmin ***` for a reset. By default the framework also masks registered player commands
+in local logs before the module filter runs. This hides the subcommand in `/logadmin ***` as well. The module filter
+still masks `/login ******` even if the framework's local redaction is off. The command's own reply is unchanged (see "Known limitations").
 
 Paper 会把玩家输入的每条命令写入服务器本地的控制台和 `logs/latest.log`。
 UltiLogin 启用期间会在服务器日志（Log4j 根日志器）上挂一个过滤器，把其密码类和邮箱验证码类命令的参数替换为 `******`：`/login`、`/l`、
 `/register`、`/reg`、`/changepassword`、`/changepw`、`/cpw`、`/setpassword`、`/setpw`、`/recover`、`/regs`（邮箱地址或验证码）以及 `/logadmin reset`
 （也包括 `/loginadmin reset`），不区分大小写，带或不带 `ultitools:` 之类的命名空间前缀均可。控制台上显示为
-`Steve issued server command: /login ******`，登录尝试仍然可见，但看不到密码。其他命令照常记录（其他插件中同名的命令也会被遮蔽）。
+`Steve issued server command: /login ******`，登录尝试仍然可见，但看不到密码。其他插件中同名的命令也会被遮蔽。
 命令列表取自命令本身的声明，新增别名会自动覆盖。模块卸载时过滤器随之移除。若服务器的日志系统不是 Log4j Core，模块会在启动时
 输出一条警告，这些命令行不会被遮蔽。过滤器无法覆盖的情况见上文"已知限制"。
 
@@ -591,7 +612,7 @@ UltiLogin 启用期间会在服务器日志（Log4j 根日志器）上挂一个�
 `/setpassword`、`/setpw`、`/recover`、`/logadmin`、`/loginadmin` 和 `/regs` 登记到框架，框架发往 UltiCloud 的所有内容
 （面板日志流、错误报告、聊天）中，这些命令的参数都会被替换为 `***`。同一份登记也会遮蔽框架自身的
 远程命令回显、拦截／失败行与远程操作审计日志的目标字段，重置命令显示为 `logadmin ***`。
-玩家命令在本地控制台与日志文件中使用模块自己的 `******` 遮蔽。命令自身的回复不变（见“已知限制”）。
+框架默认也会先遮蔽本地日志中已登记命令的参数，包括 `/logadmin ***` 的子命令。即使关闭框架的本地遮蔽，模块仍会遮蔽 `/login ******` 等命令。命令自身的回复不变（见“已知限制”）。
 
 ### 会话保持
 
@@ -627,15 +648,15 @@ UltiLogin sees each player's own address.
 
 ## 依赖
 
-- **UltiTools-API 7.8.0 or later / 7.8.0 或更高版本** (required / 必需).
+- **UltiTools-API 7.15.0 or later / 7.15.0 或更高版本** (required / 必需).
 - Install: put `UltiLogin-<version>.jar` into `plugins/UltiTools/plugins/` and restart the server (`/ul reload` only
   reloads configuration; it does not load a new module jar). 安装：将 JAR 放入 `plugins/UltiTools/plugins/` 并重启服务器
   （`/ul reload` 只重载配置，不会加载新的模块 JAR）。
 
-## 升级到 4.0.0 / Upgrading to 4.0.0
+## 升级到当前版本 / Upgrading to this build
 
-- 先把 UltiTools-API 更新到 7.8.0，再替换模块 JAR。旧框架会拒绝加载本模块，此时玩家不会被要求登录。
-  Update UltiTools-API to 7.8.0 before replacing the module JAR. An older framework refuses to load the module, and
+- 先把 UltiTools-API 更新到 7.15.0，再替换模块 JAR。旧框架会拒绝加载本模块，此时玩家不会被要求登录。
+  Update UltiTools-API to 7.15.0 before replacing the module JAR. An older framework refuses to load the module, and
   players are then not asked to log in.
 - 升级前停服，并备份账号数据库和 `plugins/UltiTools/pluginConfig/UltiLogin/`。其中的 `pending-returns/` 记录尚未登录的玩家
   要送回的位置，迁移或还原服务器时请一并保留。
@@ -677,8 +698,8 @@ UltiLogin sees each player's own address.
 
 ### v4.0.0 (2026-12-24)
 
-- 需要 UltiTools-API 7.8.0 或更高版本；完整内容见 [CHANGELOG.md](CHANGELOG.md)。
-  Requires UltiTools-API 7.8.0 or later. See [CHANGELOG.md](CHANGELOG.md) for everything in this version.
+- 该版本的最低框架为 UltiTools-API 7.8.0；完整内容见 [CHANGELOG.md](CHANGELOG.md)。
+  The framework minimum for that release was UltiTools-API 7.8.0. See [CHANGELOG.md](CHANGELOG.md) for everything in this version.
 
 ### v3.0.0 (2026-12-07)
 

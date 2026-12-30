@@ -183,7 +183,14 @@ public class LoginProtectionListener implements Listener {
         loginService.onPlayerJoin(player);
 
         // Open GUI if enabled (with delay for proper loading)
-        if (loginService.getConfig().isGuiModeEnabled()) {
+        if (loginService.getConfig().useDialog()) {
+            loginService.scheduler().entity(player).runLater(Ticks.of(20), () -> {
+                if (Bukkit.getPlayer(joining) == player && !loginService.isLoggedIn(joining)
+                        && !loginService.isLoginKeypadDismissed(joining) && !loginService.hasValidSession(player)) {
+                    loginService.showCredentialDialog(player);
+                }
+            });
+        } else if (loginService.getConfig().isGuiModeEnabled()) {
             loginService.scheduler().entity(player).runLater(Ticks.of(20), () -> {
                 if (Bukkit.getPlayer(joining) == player && !loginService.isLoggedIn(joining)) {
                     // Check if already has valid session (handled in onPlayerJoin)
@@ -208,6 +215,20 @@ public class LoginProtectionListener implements Listener {
         }
     }
     
+    @EventHandler
+    public void onDialogRespawn(PlayerRespawnEvent event) {
+        if (loginService.getConfig().useDialog()) loginService.refreshCredentialDialog(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onDialogPackStatus(PlayerResourcePackStatusEvent event) {
+        if (!loginService.getConfig().useDialog()) return;
+        switch (event.getStatus()) {
+            case ACCEPTED, DOWNLOADED -> { /* Wait for the final status. */ }
+            default -> loginService.refreshCredentialDialog(event.getPlayer());
+        }
+    }
+
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
         mountProtectionReady.remove(event.getPlayer());
@@ -828,7 +849,10 @@ public class LoginProtectionListener implements Listener {
      */
     public static void presentCredentialPrompt(Player player, UltiToolsPlugin plugin,
             LoginService loginService, Plugin bukkitPlugin) {
-        if (loginService.getConfig().isGuiModeEnabled()) {
+        if (loginService.getConfig().useDialog()) {
+            dispatchOnMainThread(player, plugin, bukkitPlugin, loginService,
+                    () -> loginService.showCredentialDialog(player));
+        } else if (loginService.getConfig().isGuiModeEnabled()) {
             // Reopen GUI
             dispatchOnMainThread(player, plugin, bukkitPlugin, loginService, () -> {
                 UUID uuid = player.getUniqueId();
