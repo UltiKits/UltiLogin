@@ -1,6 +1,5 @@
 package com.ultikits.plugins.login.commands;
 
-import com.ultikits.plugins.login.config.ConfigTextDefaults;
 import com.ultikits.plugins.login.service.LoginService;
 import com.ultikits.ultitools.abstracts.command.BaseCommandExecutor;
 import com.ultikits.ultitools.annotations.command.*;
@@ -29,36 +28,9 @@ public class RegisterCommand extends BaseCommandExecutor {
     
     @CmdMapping(format = "<password> <confirm>")
     public void register(@CmdSender Player player, @CmdParam("password") String password, @CmdParam("confirm") String confirm) {
-        // Check if already logged in
-        if (loginService.isLoggedIn(player.getUniqueId())) {
-            player.sendMessage(loginService.text(player, ConfigTextDefaults.ALREADY_LOGGED));
-            return;
-        }
-        
-        // Check if already registered
-        if (loginService.isRegistered(player.getUniqueId())) {
-            player.sendMessage(loginService.text(player, ConfigTextDefaults.ALREADY_REGISTERED));
-            return;
-        }
-        
-        // Validate password based on mode
-        if (!loginService.isPasswordValid(password)) {
-            player.sendMessage(loginService.getPasswordValidationError(player, password));
-            return;
-        }
-        
-        // Check password match
-        if (!password.equals(confirm)) {
-            player.sendMessage(loginService.text(player, ConfigTextDefaults.PASSWORD_MISMATCH));
-            return;
-        }
-        
-        // Register
-        if (loginService.register(player, password)) {
-            player.sendMessage(loginService.text(player, ConfigTextDefaults.REGISTER_SUCCESS));
-        }
+        player.sendMessage(loginService.registerConfirmed(player, password, confirm).getMessage());
     }
-    
+
     @CmdMapping(format = "")
     public void help(@CmdSender Player player) {
         handleHelp(player);

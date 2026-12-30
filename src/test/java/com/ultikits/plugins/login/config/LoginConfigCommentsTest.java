@@ -153,6 +153,7 @@ class LoginConfigCommentsTest {
         generateFreshFiles("en");
 
         assertComments(read("config/login.yml"), LOGIN_KEYS, "en");
+        assertThat(commentAbove(read("config/login.yml"), "dialog-enabled")).contains("Passwords are visible");
         assertComments(read("config/email.yml"), EMAIL_KEYS, "en");
         assertThat(read("config/login.yml")).as("no Chinese comment in login.yml")
                 .doesNotContainPattern("#[^\\n]*[\\u4e00-\\u9fff]");
@@ -166,6 +167,7 @@ class LoginConfigCommentsTest {
         generateFreshFiles("zh");
 
         assertComments(read("config/login.yml"), LOGIN_KEYS, "zh");
+        assertThat(commentAbove(read("config/login.yml"), "dialog-enabled")).contains("明文显示");
         assertComments(read("config/email.yml"), EMAIL_KEYS, "zh");
     }
 
@@ -213,6 +215,7 @@ class LoginConfigCommentsTest {
         String afterFirst = read("config/login.yml");
         assertComments(afterFirst, LOGIN_KEYS, "en");
         assertThat(first.getLoginTimeout()).isEqualTo(120);
+        assertThat(first.useDialog()).isFalse();
         assertThat(first.getLockoutType()).isEqualTo("UUID");
         assertThat(first.getMinPasswordLength()).isEqualTo(8);
 

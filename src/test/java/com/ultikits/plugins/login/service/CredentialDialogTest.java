@@ -1,0 +1,290 @@
+package com.ultikits.plugins.login.service;
+
+import com.ultikits.plugins.login.ConnectedPlayer;
+import com.ultikits.plugins.login.UltiLogin;
+import com.ultikits.plugins.login.config.LoginConfig;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.config.ConfigOverride;
+import com.ultikits.ultitools.testkit.log.CapturedLog;
+import com.ultikits.ultitools.testkit.time.TestTime;
+import com.ultikits.ultitools.testkit.ui.TestDialogs;
+import com.ultikits.ultitools.text.Text;
+import com.ultikits.ultitools.ui.Notice;
+import com.ultikits.ultitools.ui.UiService;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerResourcePackStatusEvent;
+import org.bukkit.event.player.PlayerResourcePackStatusEvent.Status;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockbukkit.mockbukkit.ServerMock;
+
+import java.net.InetSocketAddress;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@UltiToolsTest(value = UltiLogin.class, config = {
+        @ConfigOverride(module = UltiLogin.class, entity = LoginConfig.class, key = "dialog-enabled", value = "true"),
+        @ConfigOverride(module = UltiLogin.class, entity = LoginConfig.class, key = "session-enabled", value = "false"),
+        @ConfigOverride(module = UltiLogin.class, entity = LoginConfig.class, key = "security.lockout-type", value = "UUID"),
+        @ConfigOverride(module = UltiLogin.class, entity = LoginConfig.class, key = "security.max-login-attempts", value = "2")
+})
+class CredentialDialogTest {
+    @Autowired private LoginService service;
+    @Autowired private LoginConfig config;
+    @Autowired private UiService ui;
+    private static final String SAMPLE = "Sample<red>37";
+
+    private ConnectedPlayer join(ServerMock server, String name) {
+        var player = ConnectedPlayer.join(server, name);
+        player.setLocale(Locale.US);
+        new TestTime(server).advanceTicks(26);
+        return player;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void freshFieldsAndSharedAuthentication(boolean plain, ServerMock server, TestDialogs dialogs, CapturedLog log) {
+        // TestDialogs normally draws a panel. Force the framework's native fallback with a custom italic title.
+        var login = config.getGuiLoginTitle();
+        var register = config.getGuiRegisterTitle();
+        try {
+            if (plain) {
+                config.setGuiLoginTitle("&oLogin");
+                config.setGuiRegisterTitle("&oRegister");
+            }
+            var player = join(server, plain ? "PlainDialog" : "PanelDialog");
+            var id = player.getUniqueId();
+            var time = new TestTime(server);
+            assertThat(dialogs.current(player).orElseThrow().values()).containsExactlyInAnyOrderEntriesOf(
+                    Map.of("password", "", "confirm", ""));
+            assertThat(dialogs.layout(player).isEmpty()).isEqualTo(plain);
+            assertThat(String.join(" ", dialogs.current(player).orElseThrow().body())).contains("visible");
+            dialogs.submit(player, Map.of("password", SAMPLE, "confirm", "OtherSample"));
+            time.advanceTicks(12);
+            var retry = dialogs.current(player).orElseThrow();
+            assertThat(retry.values().values()).containsOnly("");
+            assertThat(String.join(" ", retry.body())).contains("do not match").doesNotContain(SAMPLE);
+            assertThat(service.isRegistered(id)).isFalse();
+            dialogs.submit(player, Map.of("password", SAMPLE, "confirm", SAMPLE));
+            time.advanceTicks(12);
+            assertThat(service.isLoggedIn(id)).isTrue();
+            assertThat(dialogs.current(player)).isEmpty();
+
+            service.invalidateSession(id);
+            time.advanceTicks(12);
+            assertThat(dialogs.layout(player).isEmpty()).isEqualTo(plain);
+            assertThat(dialogs.current(player).orElseThrow().values()).containsExactlyEntriesOf(Map.of("password", ""));
+            dialogs.submit(player, Map.of("password", "OtherSample"));
+            time.advanceTicks(12);
+            assertThat(service.isLoggedIn(id)).isFalse();
+            assertThat(dialogs.current(player).orElseThrow().values().values()).containsOnly("");
+            assertThat(String.join(" ", dialogs.current(player).orElseThrow().body())).contains("Remaining attempts: 1");
+            dialogs.submit(player, Map.of("password", SAMPLE));
+            time.advanceTicks(12);
+            assertThat(service.isLoggedIn(id)).isTrue();
+            assertThat(dialogs.current(player)).isEmpty();
+            assertThat(log.entries()).isNotEmpty();
+            assertThat(log.entries().toString()).doesNotContain(SAMPLE, "OtherSample");
+        } finally {
+            config.setGuiLoginTitle(login);
+            config.setGuiRegisterTitle(register);
+        }
+    }
+
+    @Test
+    void cancelReplacementAndCommandCompletion(ServerMock server, TestDialogs dialogs) {
+        var player = join(server, "ClosedDialog");
+        var time = new TestTime(server);
+        dialogs.close(player);
+        time.advanceTicks(6);
+        assertThat(dialogs.current(player)).isEmpty();
+        time.advanceTicks(12);
+        assertThat(dialogs.current(player).orElseThrow().values()).containsKey("confirm");
+        ui.show(player, Notice.builder(Text.plain("Other")).build());
+        time.advanceTicks(5);
+        assertThat(dialogs.current(player).orElseThrow().title()).isEqualTo("Other");
+        time.advanceTicks(15);
+        assertThat(dialogs.current(player).orElseThrow().values()).containsKey("confirm");
+        server.dispatchCommand(player, "register ExamplePass7 ExamplePass7");
+        time.advanceTicks(25);
+        assertThat(service.isLoggedIn(player.getUniqueId())).isTrue();
+        assertThat(dialogs.current(player)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void longestErrorsFitAndLockoutIsSharedWithCommands(boolean english, ServerMock server, TestDialogs dialogs) {
+        var player = new ConnectedPlayer(server, english ? "LongEnglish12345" : "LongChinese12345");
+        player.setLocale(english ? Locale.US : Locale.SIMPLIFIED_CHINESE);
+        server.addPlayer(player);
+        var id = player.getUniqueId();
+        var time = new TestTime(server);
+        time.advanceTicks(26);
+        String longValue = "X".repeat(129);
+        dialogs.submit(player, Map.of("password", longValue, "confirm", longValue));
+        time.advanceTicks(12);
+        assertThat(dialogs.layout(player)).isPresent();
+        assertThat(String.join(" ", dialogs.current(player).orElseThrow().body()))
+                .contains(english ? "too long" : "太长").contains("32");
+        assertThat(service.isRegistered(id)).isFalse();
+        dialogs.submit(player, Map.of("password", "abc", "confirm", "abc"));
+        time.advanceTicks(12);
+        assertThat(dialogs.layout(player)).isPresent();
+        assertThat(String.join(" ", dialogs.current(player).orElseThrow().body()))
+                .contains(english ? "too short" : "太短");
+        assertThat(service.isRegistered(id)).isFalse();
+        server.dispatchCommand(player, "register ExamplePass7 ExamplePass7");
+        service.invalidateSession(id);
+        time.advanceTicks(12);
+        server.dispatchCommand(player, "login OtherPass8");
+        dialogs.submit(player, Map.of("password", "OtherPass9"));
+        time.advanceTicks(12);
+        assertThat(service.isLocked(player)).isTrue();
+        assertThat(dialogs.layout(player)).isPresent();
+        assertThat(String.join(" ", dialogs.current(player).orElseThrow().body()))
+                .contains(english ? "Too many" : "次数过多");
+        dialogs.submit(player, Map.of("password", "ExamplePass7"));
+        time.advanceTicks(12);
+        assertThat(service.isLoggedIn(id)).isFalse();
+    }
+
+    @Test
+    void resetAndRemovalReplaceQueuedPrompts(ServerMock server, TestDialogs dialogs) {
+        var player = join(server, "ResetDialog");
+        var id = player.getUniqueId();
+        var time = new TestTime(server);
+        assertThat(service.register(player, SAMPLE)).isTrue();
+        service.invalidateSession(id);
+        time.advanceTicks(12);
+        dialogs.close(player);
+        time.advanceTicks(5);
+        assertThat(service.resetPassword(id, "NewSample7")).isTrue();
+        time.advanceTicks(20);
+        assertThat(dialogs.current(player).orElseThrow().values()).containsOnlyKeys("password");
+        dialogs.submit(player, Map.of("password", "NewSample7"));
+        assertThat(service.unregister(id)).isTrue();
+        time.advanceTicks(25);
+        assertThat(service.isLoggedIn(id)).isFalse();
+        assertThat(dialogs.current(player).orElseThrow().values()).containsOnlyKeys("password", "confirm");
+        player.disconnect();
+        time.advanceTicks(25);
+        assertThat(dialogs.current(player)).isEmpty();
+    }
+
+    @Test
+    void deadOrDisconnectedViewerCannotRegister(ServerMock server, TestDialogs dialogs) {
+        var time = new TestTime(server);
+        var player = join(server, "DialogDeath");
+        dialogs.submit(player, Map.of("password", SAMPLE, "confirm", SAMPLE));
+        player.setHealth(0);
+        time.advanceTicks(23);
+        assertThat(service.isRegistered(player.getUniqueId())).isFalse();
+        assertThat(dialogs.current(player)).isEmpty();
+        player.respawn();
+        time.advanceTicks(20);
+        assertThat(dialogs.current(player).orElseThrow().values()).containsKey("confirm");
+        player.connectionEnded();
+        dialogs.submit(player, Map.of("password", SAMPLE, "confirm", SAMPLE));
+        time.advanceTicks(20);
+        assertThat(service.isRegistered(player.getUniqueId())).isFalse();
+    }
+
+    @Test
+    void dialogsAreOptInAndDoNotOverrideAnExistingKeypad() {
+        var defaults = new LoginConfig();
+        assertThat(defaults.useDialog()).isFalse();
+        defaults.setDialogEnabled(true);
+        assertThat(defaults.useDialog()).isTrue();
+        defaults.setGuiModeEnabled(true);
+        assertThat(defaults.useDialog()).isFalse();
+        assertThat(new CredentialDialogs.Submit(SAMPLE, "OtherSample").toString())
+                .doesNotContain(SAMPLE, "OtherSample");
+    }
+
+    @Test
+    void packBeforeAndAfterPromptAndWorldChange(ServerMock server, TestDialogs dialogs) {
+        var player = ConnectedPlayer.join(server, "PackDialog");
+        var time = new TestTime(server);
+        var events = server.getPluginManager();
+        events.callEvent(new PlayerResourcePackStatusEvent(player, UUID.randomUUID(), Status.DECLINED));
+        time.advanceTicks(25);
+        assertThat(dialogs.current(player).orElseThrow().values()).containsKey("confirm");
+        player.setLocale(Locale.US);
+        dialogs.submit(player, Map.of("password", SAMPLE, "confirm", "Mismatch"));
+        time.advanceTicks(12);
+        assertThat(String.join(" ", dialogs.current(player).orElseThrow().body())).contains("do not match");
+        var pack = UUID.randomUUID();
+        events.callEvent(new PlayerResourcePackStatusEvent(player, pack, Status.ACCEPTED));
+        time.advanceTicks(14);
+        assertThat(String.join(" ", dialogs.current(player).orElseThrow().body())).contains("do not match");
+        events.callEvent(new PlayerResourcePackStatusEvent(player, pack, Status.SUCCESSFULLY_LOADED));
+        time.advanceTicks(15);
+        assertThat(String.join(" ", dialogs.current(player).orElseThrow().body())).doesNotContain("do not match");
+        dialogs.submit(player, Map.of("password", SAMPLE, "confirm", SAMPLE));
+        events.callEvent(new PlayerChangedWorldEvent(player, player.getWorld()));
+        time.advanceTicks(18);
+        assertThat(service.isRegistered(player.getUniqueId())).isFalse();
+        assertThat(dialogs.current(player).orElseThrow().values()).containsKey("confirm");
+    }
+
+    @Test
+    void submissionRechecksIpCapAndOnlyCommitsOnce(ServerMock server, TestDialogs dialogs) {
+        var player = join(server, "FirstDialog");
+        var second = join(server, "SecondDialog");
+        player.setAddress(new InetSocketAddress("192.0.2.38", 25565));
+        second.setAddress(player.getAddress());
+        var time = new TestTime(server);
+        int limit = config.getMaxRegisterPerIp();
+        try {
+            config.setMaxRegisterPerIp(1);
+            var answers = Map.of("password", SAMPLE, "confirm", SAMPLE);
+            dialogs.submit(player, answers);
+            dialogs.submit(player, answers);
+            dialogs.submit(second, answers);
+            time.advanceTicks(15);
+            assertThat(service.isLoggedIn(player.getUniqueId())).isTrue();
+            assertThat(service.isRegistered(second.getUniqueId())).isFalse();
+            assertThat(String.join(" ", dialogs.current(second).orElseThrow().body())).contains("registration limit");
+            assertThat(dialogs.current(second).orElseThrow().values().values()).containsOnly("");
+            service.invalidateSession(player.getUniqueId());
+            time.advanceTicks(10);
+            dialogs.submit(player, Map.of("password", "WrongExample"));
+            dialogs.submit(player, Map.of("password", "WrongExample"));
+            time.advanceTicks(10);
+            assertThat(service.getRemainingAttempts(player)).isEqualTo(1);
+        } finally {
+            config.setMaxRegisterPerIp(limit);
+        }
+    }
+
+    @Test
+    void aReconnectCannotConsumeAnOldSubmission(ServerMock server, TestDialogs dialogs) {
+        var old = join(server, "DialogReconnect");
+        var id = old.getUniqueId();
+        dialogs.submit(old, Map.of("password", SAMPLE, "confirm", SAMPLE));
+        old.disconnect();
+        var next = new ConnectedPlayer(server, old.getName(), id);
+        server.addPlayer(next);
+        new TestTime(server).advanceTicks(30);
+        assertThat(service.isRegistered(id)).isFalse();
+        assertThat(service.isLoggedIn(id)).isFalse();
+        assertThat(dialogs.current(next).orElseThrow().values()).containsOnlyKeys("password", "confirm");
+    }
+
+    @Test
+    void idleTimeoutReopensOnlyWhileStillWaiting(ServerMock server, TestDialogs dialogs) {
+        // Advance the UI clock ten minutes in less than the module's real-time login deadline.
+        var player = join(server, "IdleDialog");
+        var time = new TestTime(server);
+        assertThat(dialogs.current(player)).isPresent();
+        time.advanceTicks(12000);
+        assertThat(dialogs.current(player)).isEmpty();
+        time.advanceTicks(14);
+        assertThat(dialogs.current(player).orElseThrow().values()).containsKey("confirm");
+    }
+}

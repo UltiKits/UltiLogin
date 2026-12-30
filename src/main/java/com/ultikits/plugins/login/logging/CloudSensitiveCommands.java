@@ -22,10 +22,9 @@ import java.util.TreeSet;
  * names a parameter contributes every alias, lower-cased. {@code /panel} takes no argument and is
  * therefore not registered. A command class added later is covered without touching this class.
  * <p>
- * <b>Only cloud-bound text is redacted.</b> The framework applies the registry to what it sends to
- * UltiCloud (the panel log stream, error reports and chat); it never changes the local console or
- * the log files. Those stay covered by the module's own {@link PasswordCommandMask}, whose narrower
- * table masks only arguments that carry a password, a verification code or an email address.
+ * The framework also redacts registered commands in the local server command log by default
+ * since 7.10. The module's own {@link PasswordCommandMask} still covers password, verification
+ * code and email arguments independently of that setting.
  * <p>
  * Registration is idempotent, so a module reload is harmless, and lasts until the server restarts:
  * the framework has no unregister. Because the framework matches the command name, not its
