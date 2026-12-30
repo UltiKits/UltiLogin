@@ -186,7 +186,7 @@ public class LoginProtectionListener implements Listener {
         if (loginService.getConfig().useDialog()) {
             loginService.scheduler().entity(player).runLater(Ticks.of(20), () -> {
                 if (Bukkit.getPlayer(joining) == player && !loginService.isLoggedIn(joining)
-                        && !loginService.hasValidSession(player)) {
+                        && !loginService.isLoginKeypadDismissed(joining) && !loginService.hasValidSession(player)) {
                     loginService.showCredentialDialog(player);
                 }
             });

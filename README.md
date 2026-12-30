@@ -467,12 +467,20 @@ console gives the full path of the file and what to do. A new server has no such
 ### 登录对话框（可选） / Optional login dialogs
 
 在 `login.yml` 中设 `dialog-enabled: true` 并保留 `gui-mode.enabled: false`。两个选项同时启用时，数字键盘优先。
-**对话框会明文显示密码。** 登录输入一次，注册输入两次。提交失败后会显示原因并清空输入框。关闭窗口后，未登录时会再次弹出。
+**对话框会明文显示密码。** 登录输入一次，注册输入两次。提交失败后会显示原因并清空输入框。按 Esc 或点「离开」后，窗口会再次弹出。
+点「改用命令」会丢弃输入，聊天栏会提示当前可用的命令。重连或凭据变更前窗口保持关闭，登录限制和超时仍生效。
+邮箱找回已启用、账号已绑定并验证邮箱且有权限时，可按提示使用 `/recover`。密码含空格时，用命令要给每个密码参数加双引号。
+请关闭服务器 DEBUG 日志，避免记录提交的密码。材质包加载结束时窗口可能刷新，请等加载完成再输入。
 拒绝材质包仍能使用普通对话框。请在 `allowed-commands` 保留 `login` 和 `register`，让看不到窗口的玩家可以使用命令。
 
 Set `dialog-enabled: true` in `login.yml` and leave `gui-mode.enabled: false`. The keypad takes precedence if both are enabled.
 **Passwords are visible as you type.** Enter the password once to log in and twice to register. A failed attempt shows the reason
-and clears the fields. Closing the dialog brings it back after a short delay until you log in. Declining the resource pack
+and clears the fields. Esc and Leave bring the form back after a short delay. **Use commands** discards edits and shows
+available commands in chat. The form stays closed until reconnect or a credential change. Restrictions and the login timeout still apply.
+The hint includes `/recover` when allowed for an account with a verified address and email delivery enabled.
+Quote each password containing spaces in commands, for example `/login "two words"`.
+Keep server DEBUG logging off because it can record submitted passwords. Wait for resource packs to finish loading before typing,
+as a refresh clears unfinished input. Declining the resource pack
 gives you a plain dialog. Keep `login` and `register` in `allowed-commands` for clients that cannot display dialogs.
 
 ### GUI 模式（可选）

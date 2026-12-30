@@ -3,22 +3,31 @@ package com.ultikits.plugins.login.service;
 import com.ultikits.plugins.login.ConnectedPlayer;
 import com.ultikits.plugins.login.UltiLogin;
 import com.ultikits.plugins.login.config.LoginConfig;
+import com.ultikits.plugins.login.entity.AccountData;
 import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.services.EmailService;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.config.ConfigOverride;
 import com.ultikits.ultitools.testkit.log.CapturedLog;
 import com.ultikits.ultitools.testkit.time.TestTime;
 import com.ultikits.ultitools.testkit.ui.TestDialogs;
+import com.ultikits.ultitools.testkit.ui.TestLayout;
 import com.ultikits.ultitools.text.Text;
 import com.ultikits.ultitools.ui.Notice;
 import com.ultikits.ultitools.ui.UiService;
 import com.ultikits.ultitools.ui.layout.FormPage;
+import com.ultikits.ultitools.ui.layout.Node;
 import com.ultikits.ultitools.ui.layout.Theme;
+
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+
 import org.bukkit.event.player.PlayerChangedWorldEvent;
-import org.bukkit.event.player.PlayerResourcePackStatusEvent;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerResourcePackStatusEvent.Status;
+import org.bukkit.event.player.PlayerResourcePackStatusEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -30,6 +39,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @UltiToolsTest(value = UltiLogin.class, config = {
         @ConfigOverride(module = UltiLogin.class, entity = LoginConfig.class, key = "dialog-enabled", value = "true"),
@@ -38,6 +49,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         @ConfigOverride(module = UltiLogin.class, entity = LoginConfig.class, key = "security.max-login-attempts", value = "2")
 })
 class CredentialDialogTest {
+    @Autowired private UltiLogin module;
     @Autowired private LoginService service;
     @Autowired private LoginConfig config;
     @Autowired private UiService ui;
@@ -117,14 +129,19 @@ class CredentialDialogTest {
                 assertThat(form.explicitTheme()).isEqualTo(Theme.DARK);
                 assertThat(form.submit()).isEqualTo(Text.plain(registered ? "Log in" : "Register"));
                 assertThat(form.inputs().getFirst().label()).isEqualTo(Text.plain("Password"));
-                assertThat(form.status()).isEqualTo(Text.plain("Wrong password"));
+                var header = prompts.header(player, new CredentialDialogs.State(registered, feedback));
+                var scope = TestLayout.scope(layout, Locale.US, text -> Component.empty());
+                assertThat(header.commands()).isEqualTo(Text.plain("Use commands"));
+                var packed = (Node.Flow<?>) header.build(scope);
+                assertThat(((Node.Label<?>) packed.children().getFirst()).text()).isEqualTo(Text.plain("Wrong password"));
                 assertThat(form.icon()).isNull();
                 if (!registered) {
                     assertThat(form.inputs().getLast().label()).isEqualTo(Text.plain("Confirm password"));
-                    assertThat(form.title()).isEqualTo(layout.title());
-                    assertThat(layout.fallback().title()).isEqualTo(Text.literal(
+                    assertThat(form.title()).isEqualTo(form.submit());
+                    var plain = (Node.Flow<?>) header.buildPlain(scope);
+                    assertThat(((Node.Label<?>) plain.children().getFirst()).text()).isEqualTo(Text.literal(
                             service.text(player, com.ultikits.plugins.login.config.ConfigTextDefaults.GUI_REGISTER_TITLE)));
-                    assertThat(layout.fallback().status()).isEqualTo(Text.literal(feedback));
+                    assertThat(((Node.Label<?>) plain.children().get(1)).text()).isEqualTo(Text.literal(feedback));
                 }
             }
             assertThat(dialogs.layout(player)).isPresent();
@@ -324,5 +341,124 @@ class CredentialDialogTest {
         assertThat(dialogs.current(player)).isEmpty();
         time.advanceTicks(14);
         assertThat(dialogs.current(player).orElseThrow().values()).containsKey("confirm");
+    }
+
+    private String messages(ConnectedPlayer player) {
+        var lines = new java.util.ArrayList<String>();
+        for (var line = player.nextComponentMessage(); line != null; line = player.nextComponentMessage()) {
+            lines.add(PlainTextComponentSerializer.plainText().serialize(line));
+        }
+        return String.join("\n", lines);
+    }
+
+    @Test
+    void blockedCommandRepeatsThePromptWithAnActiveDialog(ServerMock server, TestDialogs dialogs) {
+        var player = join(server, "NoDialog");
+        messages(player);
+        var blocked = new PlayerCommandPreprocessEvent(player, "/help");
+        server.getPluginManager().callEvent(blocked);
+        new TestTime(server).advanceTicks(2);
+        assertThat(blocked.isCancelled()).isTrue();
+        assertThat(messages(player)).contains("/register");
+        assertThat(dialogs.current(player)).isPresent();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void useCommandsDiscardsBothFormsButKeepsProtection(boolean plain, ServerMock server, TestDialogs dialogs) throws Exception {
+        var mail = mock(EmailService.class);
+        when(mail.isEnabled()).thenReturn(!plain);
+        module.getBeanRegistry().registerType(EmailService.class, mail);
+        var login = config.getGuiLoginTitle();
+        var register = config.getGuiRegisterTitle();
+        try {
+            if (plain) {
+                config.setGuiLoginTitle("Logi\u0301n");
+                config.setGuiRegisterTitle("Regi\u0301ster");
+            }
+            var player = join(server, plain ? "PlainCommands" : "PanelCommands");
+            player.addAttachment(server.getPluginManager().getPlugin("UltiTools"), "ultilogin.recover", true);
+            var id = player.getUniqueId();
+            var time = new TestTime(server);
+            var events = server.getPluginManager();
+            for (boolean registered : new boolean[]{false, true}) {
+                assertThat(dialogs.layout(player).isEmpty()).isEqualTo(plain);
+                messages(player);
+                events.callEvent(new PlayerResourcePackStatusEvent(player, UUID.randomUUID(), Status.DECLINED));
+                dialogs.clickName(player, "Use commands");
+                time.advanceTicks(18);
+                assertThat(dialogs.current(player)).isEmpty();
+                assertThat(service.isLoginKeypadDismissed(id)).isTrue();
+                var prompt = messages(player);
+                assertThat(prompt).containsOnlyOnce(registered ? "/login" : "/register");
+                assertThat(prompt.contains("/recover")).isEqualTo(registered && !plain);
+                events.callEvent(new PlayerResourcePackStatusEvent(player, UUID.randomUUID(), Status.SUCCESSFULLY_LOADED));
+                time.advanceTicks(24);
+                assertThat(messages(player)).isEmpty();
+                var blocked = new PlayerCommandPreprocessEvent(player, "/help");
+                events.callEvent(blocked);
+                assertThat(blocked.isCancelled()).isTrue();
+                var from = player.getLocation();
+                var move = new PlayerMoveEvent(player, from, from.clone().add(3, 0, 0));
+                events.callEvent(move);
+                assertThat(move.getTo()).isEqualTo(from);
+                time.advanceTicks(20);
+                assertThat(dialogs.current(player)).isEmpty();
+                assertThat(service.isLoggedIn(id)).isFalse();
+                assertThat(service.isRegistered(id)).isEqualTo(registered);
+                if (!registered) {
+                    server.dispatchCommand(player, "register ExamplePass7 ExamplePass7");
+                    assertThat(service.isLoggedIn(id)).isTrue();
+                    var account = service.getAccount(id);
+                    account.setEmail("user@example.org");
+                    account.setEmailVerified(true);
+                    module.getDataOperator(AccountData.class).update(account);
+                    service.invalidateSession(id);
+                    time.advanceTicks(20);
+                    assertThat(service.isLoginKeypadDismissed(id)).isFalse();
+                }
+            }
+            server.dispatchCommand(player, "login ExamplePass7");
+            assertThat(service.isLoggedIn(id)).isTrue();
+        } finally {
+            config.setGuiLoginTitle(login);
+            config.setGuiRegisterTitle(register);
+        }
+    }
+
+    @Test
+    void commandSwitchUsesTheLiveAllowList(ServerMock server, TestDialogs dialogs) {
+        var player = join(server, "NoCommands");
+        var time = new TestTime(server);
+        var original = config.getAllowedCommands();
+        try {
+            config.setAllowedCommands(java.util.List.of("login"));
+            dialogs.clickName(player, "Use commands");
+            time.advanceTicks(15);
+            assertThat(service.isLoginKeypadDismissed(player.getUniqueId())).isFalse();
+            assertThat(String.join(" ", dialogs.current(player).orElseThrow().body())).contains("No sign-in commands");
+            config.setAllowedCommands(java.util.List.of("reg"));
+            messages(player);
+            dialogs.clickName(player, "Use commands");
+            time.advanceTicks(18);
+            assertThat(dialogs.current(player)).isEmpty();
+            assertThat(messages(player)).contains("/reg ").doesNotContain("/register", "/login", "/recover");
+        } finally {
+            config.setAllowedCommands(original);
+        }
+    }
+
+    @Test
+    void switchingBeforeTheJoinTaskSendsJustOneHint(ServerMock server, TestDialogs dialogs) {
+        var player = ConnectedPlayer.join(server, "EarlySwitch");
+        player.setLocale(Locale.US);
+        var time = new TestTime(server);
+        service.showCredentialDialog(player);
+        time.advanceTicks(6);
+        messages(player);
+        dialogs.clickName(player, "Use commands");
+        time.advanceTicks(35);
+        assertThat(dialogs.current(player)).isEmpty();
+        assertThat(messages(player)).containsOnlyOnce("/register");
     }
 }

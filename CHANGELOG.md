@@ -9,10 +9,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - This build requires UltiTools-API 7.15.0 or later. Update the framework first.
 - Add opt-in login and registration dialogs with plain and panel views. Set `dialog-enabled: true` with
-  `gui-mode.enabled: false`. Passwords are visible while typing. Command and keypad defaults are unchanged.
+  `gui-mode.enabled: false`. Passwords are visible while typing. Choose Use commands to continue in chat. Command and keypad defaults are unchanged.
 - 本次更新需要 UltiTools-API 7.15.0 或更高版本，请先升级框架。
 - 新增普通版和面板版登录、注册对话框。关闭数字键盘后设置 `dialog-enabled: true` 即可启用。
-  输入的密码会以明文显示。命令和数字键盘的默认行为不变。
+  输入的密码会以明文显示。点「改用命令」可在聊天栏继续。命令和数字键盘的默认行为不变。
 
 ## [4.0.3] - 2026-12-26
 

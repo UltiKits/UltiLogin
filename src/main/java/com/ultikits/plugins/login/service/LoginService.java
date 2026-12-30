@@ -16,6 +16,7 @@ import com.ultikits.ultitools.exceptions.DataAccessException;
 import com.ultikits.ultitools.interfaces.DataOperator;
 import com.ultikits.ultitools.scheduling.Scheduler;
 import com.ultikits.ultitools.scheduling.TaskHandle;
+import com.ultikits.ultitools.services.EmailService;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.ui.UiService;
@@ -178,7 +179,7 @@ public class LoginService {
     // meantime.
     private final java.util.Set<UUID> openCredentialGuiPlayers = ConcurrentHashMap.newKeySet();
 
-    // Players who left the login keypad with its Exit button on this connection; see dismissLoginKeypad.
+    // Players who chose commands from the keypad or a credential dialog on this connection; see dismissLoginKeypad.
     private final java.util.Set<UUID> dismissedLoginKeypads = ConcurrentHashMap.newKeySet();
 
     // The delayed reopen task LoginGUIPage/RegisterGUIPage's onClose schedules for a player, if
@@ -1158,19 +1159,27 @@ public class LoginService {
      * {@code /login <password>} (UltiKits/UltiLogin#134). It ends when the player leaves or joins, or when their
      * credentials change. Every other rule for a player who has not logged in stays as it is.
      * <p>
-     * It holds only while {@link #isLoginCommandAllowed()}: otherwise the player would have no way to log in.
+     * The keypad needs /login. Dialogs check the applicable registration, login, panel or recovery
+     * commands at the point of dismissal and share this connection-scoped marker.
      *
      * @param playerUuid the player who clicked Exit
      */
     public void dismissLoginKeypad(UUID playerUuid) {
-        if (isLoginCommandAllowed()) {
+        if (config.useDialog() || isLoginCommandAllowed()) {
             dismissedLoginKeypads.add(playerUuid);
         }
     }
 
     /** Whether {@link #dismissLoginKeypad(UUID)} is in effect for the player, by the settings in use now. */
     public boolean isLoginKeypadDismissed(UUID playerUuid) {
-        return dismissedLoginKeypads.contains(playerUuid) && isLoginCommandAllowed();
+        return dismissedLoginKeypads.contains(playerUuid) && (config.useDialog() || isLoginCommandAllowed());
+    }
+
+    boolean canRecover(Player player, AccountData account) {
+        if (!player.hasPermission("ultilogin.recover")) return false;
+        var mail = plugin.getBeanRegistry().getBean(EmailService.class);
+        return mail != null && mail.isEnabled() && account.isEmailVerified()
+                && account.getEmail() != null && !account.getEmail().isEmpty();
     }
 
     /** Whether {@code /login}, the command the keypad's texts name, can be run before logging in. */

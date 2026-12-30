@@ -14,8 +14,12 @@ import com.ultikits.ultitools.ui.UiPage;
 import com.ultikits.ultitools.ui.UiResult;
 import com.ultikits.ultitools.ui.UiService;
 import com.ultikits.ultitools.ui.UiSession;
+import com.ultikits.ultitools.ui.layout.BuildScope;
+import com.ultikits.ultitools.ui.layout.Controls;
 import com.ultikits.ultitools.ui.layout.FormPage;
+import com.ultikits.ultitools.ui.layout.Node;
 import com.ultikits.ultitools.ui.layout.Theme;
+import com.ultikits.ultitools.ui.layout.UiComponent;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
@@ -25,6 +29,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** A prompt belongs to one connection and one credential generation. */
 final class CredentialDialogs {
@@ -37,8 +42,11 @@ final class CredentialDialogs {
 
     record State(boolean registered, Component feedback) {}
 
+    sealed interface Action permits Submit, UseCommands {}
+    record UseCommands() implements Action {}
+
     // Transient action only. Never put a FormResponse in state, a result or a diagnostic.
-    record Submit(String password, String confirmation) {
+    record Submit(String password, String confirmation) implements Action {
         @Override public String toString() { return "Submit[redacted]"; }
     }
 
@@ -54,22 +62,37 @@ final class CredentialDialogs {
                 input(player, "confirm", "login.dialog.confirm"));
     }
 
-    Layout<FormResponse> form(Player player, State state, Fields fields) {
-        var title = state.registered ? ConfigTextDefaults.GUI_LOGIN_TITLE : ConfigTextDefaults.GUI_REGISTER_TITLE;
-        var heading = service.text(player, title);
-        var warning = service.text(player, "login.dialog.warning");
-        var submit = caption(service.text(player, state.registered ? "login.dialog.login" : "login.dialog.register"));
-        // Framework validation retries repopulate inputs. Only the service validates, on a fresh form each time.
-        var panel = content(state, fields, caption(heading), caption(warning), submit, true);
-        var plain = content(state, fields, Text.literal(heading), Text.literal(warning), submit, false);
-        return FormPage.of(panel, response -> response).theme(Theme.DARK).fallback(plain).build();
+    // Header navigation discards edits. A below-input action would retain a password draft.
+    record Header(Component title, Component feedback, Text commands) implements UiComponent<Action> {
+        @Override public Node<Action> build(BuildScope scope) {
+            var button = Controls.<Action>button(commands, new UseCommands());
+            return feedback == null ? button : Node.column(2,
+                    Node.<Action>text(caption(feedback)).color(scope.theme().warning()), button);
+        }
+
+        @Override public Node<Action> buildPlain(BuildScope scope) {
+            var button = Controls.<Action>button(commands, new UseCommands());
+            var heading = Node.<Action>text(Text.literal(title));
+            return feedback == null ? Node.column(2, heading, button)
+                    : Node.column(2, heading, Node.text(Text.literal(feedback)), button);
+        }
     }
 
-    private static Form content(State state, Fields fields, Text title, Text warning, Text submit, boolean panel) {
-        var form = Form.builder(title).theme(Theme.DARK).addBody(warning).input(fields.password).submit(submit);
+    Header header(Player player, State state) {
+        var title = state.registered ? ConfigTextDefaults.GUI_LOGIN_TITLE : ConfigTextDefaults.GUI_REGISTER_TITLE;
+        return new Header(service.text(player, title), state.feedback, caption(service.text(player, "login.dialog.commands")));
+    }
+
+    Layout<Action> form(Player player, State state, Fields fields) {
+        var header = header(player, state);
+        var submit = caption(service.text(player, state.registered ? "login.dialog.login" : "login.dialog.register"));
+        var form = Form.builder(submit).theme(Theme.DARK).addBody(caption(service.text(player, "login.dialog.warning")))
+                .input(fields.password).submit(submit);
         if (!state.registered) form.input(fields.confirm);
-        if (state.feedback != null) form.status(panel ? caption(state.feedback) : Text.literal(state.feedback));
-        return form.build();
+        // Only the service validates. An explicit Form fallback would drop the navigation button.
+        var page = FormPage.<Action>of(form.build(), response -> fields.read(response, state.registered))
+                .theme(Theme.DARK).header(header, state.feedback == null ? 18 : 48).allowDiscardOnNavigation().build();
+        return Layout.<Action>builder(caption(header.title)).theme(Theme.DARK).root(page.root()).build();
     }
 
     private static Text caption(Component text) {
@@ -89,7 +112,12 @@ final class CredentialDialogs {
 
     void show(Player player, UiService ui) {
         UUID id = player.getUniqueId();
-        if (!waiting(player) || player.isDead() || !service.getConfig().useDialog() || sessions.containsKey(id)) return;
+        if (!waiting(player) || player.isDead() || !service.getConfig().useDialog()) return;
+        if (service.isLoginKeypadDismissed(id) || sessions.containsKey(id)) {
+            // A client without dialog support can still have an active server-side session.
+            remind(player);
+            return;
+        }
         service.cancelPendingCredentialGuiReopen(id);
         var account = service.getAccount(id);
         boolean registered = account != null;
@@ -104,32 +132,66 @@ final class CredentialDialogs {
         long generation = service.credentialGeneration(id);
         var world = player.getWorld();
         var fields = fields(player);
+        var afterClose = new AtomicReference<Component>();
         var session = UiPage.of(new State(registered, null))
                 .view(state -> form(player, state, fields))
                 .on((state, submission) -> {
                     if (!waiting(player) || player.isDead() || player.getWorld() != world
                             || generation != service.credentialGeneration(id)
                             || !service.getConfig().useDialog()) return UiPage.end();
-                    return submit(player, state, fields.read(submission, state.registered));
+                    if (submission instanceof UseCommands) {
+                        var prompt = commandPrompt(player);
+                        if (prompt == null) return UiPage.next(new State(state.registered,
+                                service.text(player, "login.dialog.commands_unavailable")));
+                        service.dismissLoginKeypad(id);
+                        service.cancelPendingCredentialGuiReopen(id);
+                        afterClose.set(prompt);
+                        return UiPage.end();
+                    }
+                    return submit(player, state, (Submit) submission);
                 }).show(ui, player);
         sessions.put(id, session);
         session.result().thenAccept(result -> {
             if (!sessions.remove(id, session) || !waiting(player)) return;
-            if (result instanceof UiResult.Closed<Ack> closed) {
+            if (afterClose.get() != null) {
+                player.sendMessage(afterClose.get());
+            } else if (result instanceof UiResult.Closed<Ack> closed) {
                 switch (closed.reason()) {
                     case PLAYER, REPLACED, TIMED_OUT -> refresh(player);
                     case INTERRUPTED -> {
                         // A failed render/action also interrupts the page. Never loop on a persistent failure.
                         if (session.closeCause().orElse(CloseCause.OTHER) != CloseCause.OTHER) refresh(player);
                     }
-                    case UNSUPPORTED -> player.sendMessage(service.text(player,
-                            registered ? ConfigTextDefaults.LOGIN_PROMPT : ConfigTextDefaults.REGISTER_PROMPT));
+                    case UNSUPPORTED -> remind(player);
                     default -> { /* Disconnect, shutdown or deliberate close. */ }
                 }
             } else {
                 refresh(player);
             }
         });
+    }
+
+    private void remind(Player player) {
+        var prompt = commandPrompt(player);
+        player.sendMessage(prompt == null ? service.text(player, "login.dialog.commands_unavailable") : prompt);
+    }
+
+    private Component commandPrompt(Player player) {
+        var account = service.getAccount(player.getUniqueId());
+        boolean registered = account != null;
+        Component prompt = Component.empty();
+        if (service.isCommandAllowed(registered ? "login" : "register")) {
+            prompt = service.text(player, registered ? ConfigTextDefaults.LOGIN_PROMPT : ConfigTextDefaults.REGISTER_PROMPT);
+        } else if (service.isCommandAllowed(registered ? "l" : "reg")) {
+            prompt = service.text(player, registered ? "login.dialog.login_alias" : "login.dialog.register_alias");
+        }
+        if (service.isPanelEnabled() && service.isCommandAllowed("panel")) {
+            prompt = prompt.append(Component.space()).append(service.text(player, "login.help.panel"));
+        }
+        if (registered && service.isCommandAllowed("recover") && service.canRecover(player, account)) {
+            prompt = prompt.append(Component.space()).append(service.text(player, "login.help.recover"));
+        }
+        return prompt.equals(Component.empty()) ? null : prompt;
     }
 
     private Optional<State> submit(Player player, State state, Submit submitted) {
@@ -144,12 +206,12 @@ final class CredentialDialogs {
 
     /** A finished pack offer may have covered an otherwise live dialog. Coalesce both packs and close events. */
     void refresh(Player player) {
-        if (!waiting(player)) return;
+        if (!waiting(player) || service.isLoginKeypadDismissed(player.getUniqueId())) return;
         var id = player.getUniqueId();
         var previous = sessions.get(id);
         var task = service.scheduler().entity(player).runLater(Ticks.of(10), () -> {
             service.clearCredentialGuiReopenTask(id);
-            if (!waiting(player) || player.isDead() || sessions.get(id) != previous
+            if (!waiting(player) || player.isDead() || service.isLoginKeypadDismissed(id) || sessions.get(id) != previous
                     || service.isCredentialGuiTransitioning(id) || service.isCredentialGuiOpen(id)) return;
             close(id);
             service.presentCredentialPrompt(player);
