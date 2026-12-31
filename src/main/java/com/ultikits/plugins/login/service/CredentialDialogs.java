@@ -3,7 +3,11 @@ package com.ultikits.plugins.login.service;
 import com.ultikits.plugins.login.config.ConfigTextDefaults;
 import com.ultikits.plugins.login.listener.LoginProtectionListener;
 import com.ultikits.ultitools.scheduling.Ticks;
+import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Text;
+import com.ultikits.ultitools.ui.layout.FormPart;
+import com.ultikits.ultitools.ui.layout.FontSize;
+import com.ultikits.ultitools.ui.layout.LayoutPart;
 import com.ultikits.ultitools.ui.Ack;
 import com.ultikits.ultitools.ui.CloseCause;
 import com.ultikits.ultitools.ui.Form;
@@ -63,36 +67,51 @@ final class CredentialDialogs {
     }
 
     // Header navigation discards edits. A below-input action would retain a password draft.
-    record Header(Component title, Component feedback, Text commands) implements UiComponent<Action> {
+    record Header(Component title, Component feedback, Text commands, Text panelTitle, Text warning,
+                  boolean registered, Text timeout) implements UiComponent<Action> {
+        int height() { return registered ? 63 : 45; }
+
         @Override public Node<Action> build(BuildScope scope) {
-            var button = Controls.<Action>button(commands, new UseCommands());
-            return feedback == null ? button : Node.column(2,
-                    Node.<Action>text(caption(feedback)).color(scope.theme().warning()), button);
+            return GatePanel.draw(scope, this, panelTitle, feedback == null ? null : caption(feedback));
         }
 
         @Override public Node<Action> buildPlain(BuildScope scope) {
             var button = Controls.<Action>button(commands, new UseCommands());
             var heading = Node.<Action>text(Text.literal(title));
-            return feedback == null ? Node.column(2, heading, button)
-                    : Node.column(2, heading, Node.text(Text.literal(feedback)), button);
+            return feedback == null ? Node.column(2, heading, button, Node.text(warning))
+                    : Node.column(2, heading, Node.text(Text.literal(feedback)), button, Node.text(warning));
         }
     }
 
     Header header(Player player, State state) {
         var title = state.registered ? ConfigTextDefaults.GUI_LOGIN_TITLE : ConfigTextDefaults.GUI_REGISTER_TITLE;
-        return new Header(service.text(player, title), state.feedback, caption(service.text(player, "login.dialog.commands")));
+        var heading = service.text(player, title);
+        var configured = state.registered ? service.getConfig().getGuiLoginTitle() : service.getConfig().getGuiRegisterTitle();
+        var panelTitle = configured == null || ConfigTextDefaults.isShipped(configured)
+                ? service.text(player, state.registered ? "login.dialog.welcome" : "login.dialog.create") : heading;
+        return new Header(heading, state.feedback, caption(service.text(player, "login.dialog.commands")),
+                caption(panelTitle), caption(service.text(player, "login.dialog.warning")), state.registered,
+                caption(service.text(player, "login.dialog.timeout", Arg.number("seconds", service.getConfig().getLoginTimeout()))));
     }
 
     Layout<Action> form(Player player, State state, Fields fields) {
         var header = header(player, state);
         var submit = caption(service.text(player, state.registered ? "login.dialog.login" : "login.dialog.register"));
-        var form = Form.builder(submit).theme(Theme.DARK).addBody(caption(service.text(player, "login.dialog.warning")))
+        var form = Form.builder(submit).theme(Theme.DARK)
                 .input(fields.password).submit(submit);
         if (!state.registered) form.input(fields.confirm);
         // Only the service validates. An explicit Form fallback would drop the navigation button.
         var page = FormPage.<Action>of(form.build(), response -> fields.read(response, state.registered))
-                .theme(Theme.DARK).header(header, state.feedback == null ? 18 : 48).allowDiscardOnNavigation().build();
-        return Layout.<Action>builder(caption(header.title)).theme(Theme.DARK).root(page.root()).build();
+                .theme(Theme.DARK).noTitle().header(header, header.height()).allowDiscardOnNavigation()
+                .style(FormPart.INPUT, (s, st) -> s.width(194).radius(1).fill(0x0e1321).border(0x8899b5).textColor(GatePanel.WHITE))
+                .style(FormPart.LABEL, (s, st) -> s.textColor(GatePanel.WHITE).fontSize(FontSize.BODY))
+                .style(FormPart.SUBMIT, (s, st) -> s.fill(GatePanel.AMBER).textColor(GatePanel.INK)
+                        .fontSize(FontSize.MEDIUM).bold(true).radius(1)).build();
+        return Layout.<Action>builder(caption(header.title)).theme(Theme.DARK).noTitle()
+                .style(LayoutPart.PLATE, (s, st) -> s.fill(GatePanel.INK).border(0x57647d))
+                .style(LayoutPart.LEAVE, (s, st) -> s.fill(0x252c41).textColor(GatePanel.MUTED)
+                        .border(0x0d1120).borderWidth(1).radius(0).bold(false))
+                .root(page.root()).build();
     }
 
     private static Text caption(Component text) {

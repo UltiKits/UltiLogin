@@ -55,6 +55,50 @@ class CredentialDialogTest {
     @Autowired private UiService ui;
     private static final String SAMPLE = "Sample<red>37";
 
+    @Autowired private com.ultikits.ultitools.text.Messages messages;
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void gateFitsBothLanguagesAndKeepsInputsStationary(boolean english, ServerMock server) {
+        var locale = english ? Locale.US : Locale.SIMPLIFIED_CHINESE;
+        var player = join(server, english ? "GateEnglish12345" : "GateChinese12345");
+        player.setLocale(locale);
+        var prompts = new CredentialDialogs(service);
+        for (boolean login : new boolean[]{false, true}) {
+            for (boolean retry : new boolean[]{false, true}) {
+                var feedback = service.text(player, login ? "login.dialog.commands_unavailable" : "login.auth.registration_paused");
+                var state = new CredentialDialogs.State(login, retry ? feedback : null);
+                var layout = prompts.form(player, state, prompts.fields(player));
+                var scope = TestLayout.scope(layout, locale, t -> messages.render(t, locale));
+                var drawing = TestLayout.record(layout, scope);
+                assertThat(drawing.lines().toString()).doesNotContain("item.minecraft.", "block.minecraft.")
+                        .contains(english ? "visible" : "明文");
+                if (retry) assertThat(drawing.lines().toString()).contains(PlainTextComponentSerializer.plainText().serialize(feedback));
+                else if (login) assertThat(drawing.lines().toString()).contains("60");
+                assertThat(layout.noTitle()).isTrue();
+                var leave = layout.parts().style(layout.theme(), com.ultikits.ultitools.ui.layout.LayoutPart.LEAVE, layout.partState());
+                assertThat(leave.fill()).isEqualTo(0x252c41);
+                assertThat(leave.topLeftRadius()).isZero();
+                var page = (FormPage<?>) layout.root();
+                assertThat(page.controls()).isEmpty();
+                var header = (Node.Stack<?>) prompts.header(player, state).build(scope);
+                assertThat(header.width()).isEqualTo(288);
+                assertThat(header.height()).isEqualTo(login ? 63 : 45);
+                assertThat(header.height() + page.form().inputs().size() * 43 + 26).isLessThanOrEqualTo(162);
+                assertThat(header.layers()).anyMatch(l -> l.child() instanceof Node.Stack<?>);
+                assertThat(header.layers()).anyMatch(l -> l.child() instanceof Node.Icon<?> icon
+                        && icon.icon().equals(com.ultikits.ultitools.ui.UiIcon.item(org.bukkit.Material.TRIAL_KEY)));
+                int bytes = new com.google.gson.GsonBuilder()
+                        .registerTypeAdapter(Node.class, (com.google.gson.JsonSerializer<Node<?>>)
+                                (node, type, context) -> context.serialize(node, node.getClass()))
+                        .create().toJson(java.util.List.of(header, page.form().inputs(), page.form().submit()))
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+                System.out.printf("%s login=%s retry=%s layout JSON bytes %d%n", locale, login, retry, bytes);
+                assertThat(bytes).isBetween(2000, 120 * 1024 - 1);
+            }
+        }
+    }
+
     private ConnectedPlayer join(ServerMock server, String name) {
         var player = ConnectedPlayer.join(server, name);
         player.setLocale(Locale.US);
@@ -132,8 +176,9 @@ class CredentialDialogTest {
                 var header = prompts.header(player, new CredentialDialogs.State(registered, feedback));
                 var scope = TestLayout.scope(layout, Locale.US, text -> Component.empty());
                 assertThat(header.commands()).isEqualTo(Text.plain("Use commands"));
-                var packed = (Node.Flow<?>) header.build(scope);
-                assertThat(((Node.Label<?>) packed.children().getFirst()).text()).isEqualTo(Text.plain("Wrong password"));
+                var packed = (Node.Stack<?>) header.build(scope);
+                assertThat(packed.layers()).anyMatch(l -> l.child() instanceof Node.Label<?> label
+                        && label.text().equals(Text.plain("Wrong password")));
                 assertThat(form.icon()).isNull();
                 if (!registered) {
                     assertThat(form.inputs().getLast().label()).isEqualTo(Text.plain("Confirm password"));
