@@ -11,6 +11,7 @@ import com.ultikits.ultitools.testkit.config.ConfigOverride;
 import com.ultikits.ultitools.testkit.time.TestTime;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.Location;
 import org.bukkit.event.Event;
 import org.bukkit.event.inventory.ClickType;
@@ -51,7 +52,7 @@ import static org.mockito.Mockito.mock;
         @ConfigOverride(module = UltiLogin.class, entity = LoginConfig.class, key = "gui-mode.password-length", value = "4")})
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class KeypadExitTest {
-    private static final int EXIT = 42;
+    private static final int EXIT = 45;
     private static final String PASSWORD = "ExampleOld7";
     private static final String HINT = "Password not 4 digits? Click Exit, then type /login <password>";
     private static final String LOGIN_PROMPT = "Please use /login <password> to login";
@@ -91,7 +92,7 @@ class KeypadExitTest {
         assertThat(exitLore()).containsExactly(HINT, "Note: you still need to log in to play");
 
         for (int digit = 0; digit < 4; digit++) {
-            click(10);
+            click(12);
         }
         advance(5);
 
@@ -108,6 +109,7 @@ class KeypadExitTest {
         join(Locale.SIMPLIFIED_CHINESE);
         assertThat(lines()).containsExactly("请在弹出的界面中输入密码。密码不是 4 位数字的，请点退出，再输入 /login <密码>");
         advance(20);
+        assertThat(player.getOpenInventory().title()).isEqualTo(Component.text("请输入密码", TextColor.color(0x243651)));
         assertThat(exitLore().getFirst()).isEqualTo("密码不是 4 位数字的，请点退出，再输入 /login <密码>");
     }
 
@@ -134,7 +136,7 @@ class KeypadExitTest {
         for (int attempt = 0; attempt < 5; attempt++) {
             drain();
             for (int digit = 0; digit < 4; digit++) {
-                click(10);
+                click(12);
             }
             advance(5);
         }
@@ -277,7 +279,7 @@ class KeypadExitTest {
             advance(20);
             assertThat(exitLore()).containsExactly("Note: you still need to log in to play");
             for (int digit = 0; digit < 4; digit++) {
-                click(10);
+                click(12);
             }
             advance(5);
             assertThat(lines()).containsExactly("Wrong password! Remaining attempts: 4");
@@ -352,7 +354,7 @@ class KeypadExitTest {
 
     private boolean keypadOpen() {
         return CredentialGuiPage.owns(player, player.getOpenInventory().getTopInventory())
-                && player.getOpenInventory().title().equals(service.text(player, ConfigTextDefaults.GUI_LOGIN_TITLE));
+                && player.getOpenInventory().title().equals(service.text(player, ConfigTextDefaults.GUI_LOGIN_TITLE).color(TextColor.color(0x243651)));
     }
 
     private void click(int slot) {

@@ -273,6 +273,11 @@ only if the original connection is still current and unauthenticated.
 
 ## GUI
 
+Both keypads use dark blue default titles on light gray. Custom titles retain their formatting.
+Digits 1–9 occupy slots 12–14, 21–23 and 30–32 (lapis lazuli), with 0 at 40 (ender pearl).
+Exit (45), Clear (47), read-only masked progress (49) and Confirm (53) share the bottom row.
+All other slots are inert gray panes.
+
 The two keypad flows use 54-slot Paper inventories owned by `CredentialGuiPage`. The module's
 `CredentialGuiListener` handles clicks and window closure, and the authentication guard recognizes
 only the exact active credential window for that player. These four classes are covered in the GUI

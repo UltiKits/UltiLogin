@@ -76,6 +76,17 @@ public enum ConfigTextDefaults {
         return Arrays.stream(values()).anyMatch(text -> text.legacyDefaults.contains(value));
     }
 
+    /** Require an exact shipped component so catalog overrides keep their own style. */
+    public boolean matchesShippedText(LoginConfig config, Component rendered) {
+        String configured = value.apply(config);
+        if (configured != null && !legacyDefaults.contains(configured)) {
+            return false;
+        }
+        return legacyDefaults.stream()
+                .map(LegacyComponentSerializer.legacyAmpersand()::deserialize)
+                .anyMatch(candidate -> candidate.equals(rendered));
+    }
+
     public Component render(LoginConfig config, Messages messages, Audience recipient, Arg... args) {
         String configured = value.apply(config);
         if (configured == null || legacyDefaults.contains(configured)) {

@@ -1,6 +1,8 @@
 package com.ultikits.plugins.login.gui;
 
+import com.ultikits.plugins.login.config.ConfigTextDefaults;
 import com.ultikits.plugins.login.service.LoginService;
+import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -17,12 +19,11 @@ import java.util.function.IntConsumer;
 
 public abstract class CredentialGuiPage {
     private static final String DIGITS = "1234567890";
-    private static final int[] DIGIT_SLOTS = {10, 11, 12, 19, 20, 21, 28, 29, 30, 38};
-    protected static final Material[] DIGIT_MATERIALS = {
-            Material.WHITE_WOOL, Material.ORANGE_WOOL, Material.MAGENTA_WOOL,
-            Material.LIGHT_BLUE_WOOL, Material.YELLOW_WOOL, Material.LIME_WOOL,
-            Material.PINK_WOOL, Material.CYAN_WOOL, Material.PURPLE_WOOL
-    };
+    private static final int[] DIGIT_SLOTS = {12, 13, 14, 21, 22, 23, 30, 31, 32, 40};
+    protected static final int EXIT_SLOT = 45;
+    protected static final int CLEAR_SLOT = 47;
+    protected static final int DISPLAY_SLOT = 49;
+    protected static final int CONFIRM_SLOT = 53;
     protected final Player player;
     protected final LoginService loginService;
     private Component title;
@@ -54,6 +55,11 @@ public abstract class CredentialGuiPage {
         return active == null ? null : active.inventory;
     }
 
+    protected static Component keypadTitle(Player player, LoginService service, ConfigTextDefaults setting) {
+        Component rendered = service.text(player, setting);
+        return setting.matchesShippedText(service.getConfig(), rendered) ? rendered.color(TextColor.color(0x243651)) : rendered;
+    }
+
     protected final void setTitle(Component title) {
         this.title = title;
     }
@@ -83,8 +89,8 @@ public abstract class CredentialGuiPage {
         for (int i = 0; i < DIGITS.length(); i++) {
             int digit = DIGITS.charAt(i) - '0';
             ItemStack icon = digit == 0
-                    ? new ItemStack(Material.BLACK_WOOL, 1)
-                    : new ItemStack(DIGIT_MATERIALS[digit - 1], digit);
+                    ? new ItemStack(Material.ENDER_PEARL, 1)
+                    : new ItemStack(Material.LAPIS_LAZULI, digit);
             var meta = icon.getItemMeta();
             meta.displayName(Component.text(digit, NamedTextColor.WHITE, TextDecoration.BOLD));
             icon.setItemMeta(meta);

@@ -38,21 +38,15 @@ public final class RegisterGUIPage extends CredentialGuiPage {
     private String firstPassword = null;
     private boolean confirmPhase = false;
 
-    // Control button slots
-    private static final int CONFIRM_SLOT = 24;
-    private static final int CLEAR_SLOT = 33;
-    private static final int EXIT_SLOT = 42;
-    private static final int DISPLAY_SLOT = 4;
-
     public RegisterGUIPage(Player player, UltiToolsPlugin plugin, LoginService loginService) {
-        super(player, loginService, loginService.text(player, ConfigTextDefaults.GUI_REGISTER_TITLE));
+        super(player, loginService, keypadTitle(player, loginService, ConfigTextDefaults.GUI_REGISTER_TITLE));
         this.plugin = plugin;
         this.passwordLength = loginService.getConfig().getGuiPasswordLength();
     }
     
     @Override
     protected void render() {
-        ItemStack background = new ItemStack(Material.BLACK_STAINED_GLASS_PANE);
+        ItemStack background = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
         ItemMeta meta = background.getItemMeta();
         meta.displayName(Component.space());
         background.setItemMeta(meta);
@@ -149,7 +143,7 @@ public final class RegisterGUIPage extends CredentialGuiPage {
             confirmPhase = true;
             passwordInput.setLength(0);
             
-            showStageTitle(loginService.text(player, ConfigTextDefaults.GUI_CONFIRM_TITLE));
+            showStageTitle(keypadTitle(player, loginService, ConfigTextDefaults.GUI_CONFIRM_TITLE));
 
             updatePasswordDisplay();
             player.sendMessage(loginService.text(player, "login.gui.register_confirm_prompt"));
@@ -186,7 +180,7 @@ public final class RegisterGUIPage extends CredentialGuiPage {
         firstPassword = null;
         confirmPhase = false;
         passwordInput.setLength(0);
-        showStageTitle(loginService.text(player, ConfigTextDefaults.GUI_REGISTER_TITLE));
+        showStageTitle(keypadTitle(player, loginService, ConfigTextDefaults.GUI_REGISTER_TITLE));
         updatePasswordDisplay();
     }
 
@@ -247,52 +241,52 @@ public final class RegisterGUIPage extends CredentialGuiPage {
      * Create confirm button.
      */
     private ItemStack createConfirmIcon() {
-        ItemStack glass = new ItemStack(Material.GREEN_STAINED_GLASS_PANE);
-        ItemMeta meta = glass.getItemMeta();
+        ItemStack icon = new ItemStack(Material.EMERALD);
+        ItemMeta meta = icon.getItemMeta();
         if (meta != null) {
             meta.displayName(loginService.text(player, "login.gui.confirm_button"));
             List<Component> lore = new ArrayList<>();
             lore.add(loginService.text(player, "login.gui.register_confirm_lore"));
             meta.lore(lore);
-            glass.setItemMeta(meta);
+            icon.setItemMeta(meta);
         }
         
-        return glass;
+        return icon;
     }
     
     /**
      * Create clear button.
      */
     private ItemStack createClearIcon() {
-        ItemStack glass = new ItemStack(Material.RED_STAINED_GLASS_PANE);
-        ItemMeta meta = glass.getItemMeta();
+        ItemStack icon = new ItemStack(Material.BUCKET);
+        ItemMeta meta = icon.getItemMeta();
         if (meta != null) {
             meta.displayName(loginService.text(player, "login.gui.clear_button"));
             List<Component> lore = new ArrayList<>();
             lore.add(loginService.text(player, "login.gui.clear_lore"));
             meta.lore(lore);
-            glass.setItemMeta(meta);
+            icon.setItemMeta(meta);
         }
         
-        return glass;
+        return icon;
     }
     
     /**
      * Create exit button.
      */
     private ItemStack createExitIcon() {
-        ItemStack glass = new ItemStack(Material.ORANGE_STAINED_GLASS_PANE);
-        ItemMeta meta = glass.getItemMeta();
+        ItemStack icon = new ItemStack(Material.BARRIER);
+        ItemMeta meta = icon.getItemMeta();
         if (meta != null) {
             meta.displayName(loginService.text(player, "login.gui.exit_button"));
             List<Component> lore = new ArrayList<>();
             lore.add(loginService.text(player, "login.gui.register_exit_lore"));
             lore.add(loginService.text(player, "login.gui.register_exit_warning"));
             meta.lore(lore);
-            glass.setItemMeta(meta);
+            icon.setItemMeta(meta);
         }
         
-        return glass;
+        return icon;
     }
     
     private void runOnNextTick(Runnable action) {

@@ -11,6 +11,7 @@ import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.config.ConfigOverride;
 import com.ultikits.ultitools.testkit.time.TestTime;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.Material;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -37,8 +38,8 @@ import static org.assertj.core.api.Assertions.assertThat;
         @ConfigOverride(module = UltiLogin.class, entity = LoginConfig.class, key = "gui-mode.enabled", value = "true"),
         @ConfigOverride(module = UltiLogin.class, entity = LoginConfig.class, key = "gui-mode.password-length", value = "4")})
 class CredentialKeypadDispatchTest {
-    private static final int DIGIT = 10;
-    private static final int DISPLAY = 4;
+    private static final int DIGIT = 12;
+    private static final int DISPLAY = 49;
     private static final int LOWER = 60;
 
     @Autowired private UltiLogin module;
@@ -50,7 +51,7 @@ class CredentialKeypadDispatchTest {
         assertThat(service.register(player, "0012")).isTrue();
         service.invalidateSession(player.getUniqueId());
         new TestTime(server).advanceTicks(20);
-        assertThat(player.getOpenInventory().title()).isEqualTo(service.text(player, ConfigTextDefaults.GUI_LOGIN_TITLE));
+        assertThat(player.getOpenInventory().title()).isEqualTo(service.text(player, ConfigTextDefaults.GUI_LOGIN_TITLE).color(TextColor.color(0x243651)));
         checkDoubleClicks(server, player);
     }
 
@@ -58,15 +59,38 @@ class CredentialKeypadDispatchTest {
     void registrationCountsOnlyPhysicalClicks(ServerMock server) {
         PlayerMock player = server.addPlayer("RegisterClicks");
         new TestTime(server).advanceTicks(20);
-        assertThat(player.getOpenInventory().title()).isEqualTo(service.text(player, ConfigTextDefaults.GUI_REGISTER_TITLE));
+        assertThat(player.getOpenInventory().title()).isEqualTo(service.text(player, ConfigTextDefaults.GUI_REGISTER_TITLE).color(TextColor.color(0x243651)));
         checkDoubleClicks(server, player);
     }
 
     private static void checkDoubleClicks(ServerMock server, PlayerMock player) {
         InventoryView view = player.getOpenInventory();
         var time = new TestTime(server);
-        int clear = 33;
-        for (int slot : new int[]{38, 10, 11, 12, 19, 20, 21, 28, 29, 30}) {
+        int clear = 47;
+        var top = view.getTopInventory();
+        assertThat(top.getItem(40).getType()).isEqualTo(Material.ENDER_PEARL);
+        assertThat(top.getItem(45).getType()).isEqualTo(Material.BARRIER);
+        assertThat(top.getItem(47).getType()).isEqualTo(Material.BUCKET);
+        assertThat(top.getItem(49).getType()).isEqualTo(Material.PAPER);
+        assertThat(top.getItem(53).getType()).isEqualTo(Material.EMERALD);
+        left(server, view, DIGIT);
+        for (int slot : new int[]{4, 24, 33, 42, 49}) {
+            if (slot != 49) {
+                assertThat(top.getItem(slot).getType()).isEqualTo(Material.GRAY_STAINED_GLASS_PANE);
+            }
+            left(server, view, slot);
+            time.advanceTicks(2);
+            assertThat(player.getOpenInventory().getTopInventory()).isSameAs(top);
+            assertThat(mask(view)).isEqualTo("● ○ ○ ○");
+        }
+        left(server, view, clear);
+        int digit = 0;
+        for (int slot : new int[]{40, 12, 13, 14, 21, 22, 23, 30, 31, 32}) {
+            if (digit > 0) {
+                assertThat(top.getItem(slot).getType()).isEqualTo(Material.LAPIS_LAZULI);
+                assertThat(top.getItem(slot).getAmount()).isEqualTo(digit);
+            }
+            digit++;
             left(server, view, slot);
             time.advanceTicks(2);
             left(server, view, slot);
@@ -78,8 +102,8 @@ class CredentialKeypadDispatchTest {
 
         left(server, view, DIGIT);
         collect(server, view, clear);
-        collect(server, view, 24); // Confirm
-        collect(server, view, 42); // Exit
+        collect(server, view, 53); // Confirm
+        collect(server, view, 45); // Exit
         time.advanceTicks(2);
         assertThat(player.getOpenInventory().getTopInventory()).isSameAs(view.getTopInventory());
         assertThat(mask(view)).isEqualTo("● ○ ○ ○");
@@ -102,7 +126,7 @@ class CredentialKeypadDispatchTest {
         new TestTime(server).advanceTicks(2);
         assertThat(left(server, view, DIGIT).isCancelled()).isTrue();
         assertThat(mask(view)).isEqualTo("● ● ○ ○");
-        assertThat(left(server, view, 11).isCancelled()).isTrue();
+        assertThat(left(server, view, 13).isCancelled()).isTrue();
         assertThat(mask(view)).isEqualTo("● ● ● ○");
 
         Listener thirdParty = new Listener() {
@@ -144,7 +168,7 @@ class CredentialKeypadDispatchTest {
         collect(server, current, DIGIT);
         assertThat(mask(current)).isEqualTo("● ○ ○ ○");
         assertThat(player.getInventory().getItem(0)).isEqualTo(stack);
-        assertThat(current.getTopInventory().getItem(DIGIT).getType()).isEqualTo(Material.WHITE_WOOL);
+        assertThat(current.getTopInventory().getItem(DIGIT).getType()).isEqualTo(Material.LAPIS_LAZULI);
 
         player.closeInventory();
         assertThat(CredentialGuiPage.owns(player, current.getTopInventory())).isFalse();
@@ -176,11 +200,11 @@ class CredentialKeypadDispatchTest {
         PlayerMock player = server.addPlayer("NewKeypadAccount");
         new TestTime(server).advanceTicks(20);
         InventoryView first = player.getOpenInventory();
-        assertThat(first.title()).isEqualTo(service.text(player, ConfigTextDefaults.GUI_REGISTER_TITLE));
+        assertThat(first.title()).isEqualTo(service.text(player, ConfigTextDefaults.GUI_REGISTER_TITLE).color(TextColor.color(0x243651)));
         type(server, player, DIGIT, DIGIT, DIGIT, DIGIT);
 
         InventoryView second = player.getOpenInventory();
-        assertThat(second.title()).isEqualTo(service.text(player, ConfigTextDefaults.GUI_CONFIRM_TITLE));
+        assertThat(second.title()).isEqualTo(service.text(player, ConfigTextDefaults.GUI_CONFIRM_TITLE).color(TextColor.color(0x243651)));
         assertThat(second.getTopInventory()).isNotSameAs(first.getTopInventory());
         assertThat(CredentialGuiPage.owns(player, first.getTopInventory())).isFalse();
         assertThat(CredentialGuiPage.owns(player, second.getTopInventory())).isTrue();
@@ -196,11 +220,11 @@ class CredentialKeypadDispatchTest {
     void mismatchedConfirmationReturnsToTheRegistrationTitleWithoutAnAccount(ServerMock server) {
         PlayerMock player = server.addPlayer("WrongConfirmation");
         new TestTime(server).advanceTicks(20);
-        type(server, player, 10, 11, 12, 19);
-        type(server, player, 10, 11, 12, 20);
+        type(server, player, 12, 13, 14, 21);
+        type(server, player, 12, 13, 14, 22);
 
         InventoryView current = player.getOpenInventory();
-        assertThat(current.title()).isEqualTo(service.text(player, ConfigTextDefaults.GUI_REGISTER_TITLE));
+        assertThat(current.title()).isEqualTo(service.text(player, ConfigTextDefaults.GUI_REGISTER_TITLE).color(TextColor.color(0x243651)));
         assertThat(service.isRegistered(player.getUniqueId())).isFalse();
         assertThat(CredentialGuiPage.owns(player, current.getTopInventory())).isTrue();
     }

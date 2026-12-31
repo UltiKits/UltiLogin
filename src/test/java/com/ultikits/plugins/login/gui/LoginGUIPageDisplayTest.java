@@ -24,10 +24,18 @@ import static org.assertj.core.api.Assertions.assertThat;
         @ConfigOverride(module = UltiLogin.class, entity = LoginConfig.class, key = "gui-mode.enabled", value = "true"),
         @ConfigOverride(module = UltiLogin.class, entity = LoginConfig.class, key = "gui-mode.password-length", value = "4")})
 class LoginGUIPageDisplayTest {
-    private static final int DISPLAY_SLOT = 4;
+    private static final int DISPLAY_SLOT = 49;
 
     @Autowired private UltiLogin module;
     @Autowired private LoginService loginService;
+
+    @Test
+    void preservesCustomTitle(ServerMock server) {
+        loginService.getConfig().setGuiLoginTitle("&6Welcome &bback");
+        assertThat(openReturningPlayer(server).getOpenInventory().title()).isEqualTo(
+                net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand()
+                        .deserialize("&6Welcome &bback"));
+    }
 
     @Test
     void logsInWithZero(ServerMock server) {
@@ -37,11 +45,11 @@ class LoginGUIPageDisplayTest {
         loginService.invalidateSession(player.getUniqueId());
         new LoginGUIPage(player, module, loginService).open();
         InventoryView view = player.getOpenInventory();
-        ItemStack zero = view.getTopInventory().getItem(38);
+        ItemStack zero = view.getTopInventory().getItem(40);
         assertThat(zero.getAmount()).isPositive();
         assertThat(PlainTextComponentSerializer.plainText().serialize(zero.getItemMeta().displayName()))
                 .isEqualTo("0");
-        click(server, view, 38, 10, 38, 11);
+        click(server, view, 40, 12, 40, 13);
         new TestTime(server).advanceTicks(5);
         assertThat(loginService.isLoggedIn(player.getUniqueId())).isTrue();
     }
@@ -49,9 +57,9 @@ class LoginGUIPageDisplayTest {
     @Test
     void fillsOneGlyphPerDigit(ServerMock server) {
         InventoryView view = openReturningPlayer(server).getOpenInventory();
-        click(server, view, 10);
+        click(server, view, 12);
         assertThat(maskedLine(view)).isEqualTo("● ○ ○ ○");
-        click(server, view, 11, 12);
+        click(server, view, 13, 14);
         assertThat(maskedLine(view)).isEqualTo("● ● ● ○");
     }
 
@@ -59,7 +67,7 @@ class LoginGUIPageDisplayTest {
     void showsAllFilledBeforeTheAutomaticSubmit(ServerMock server) {
         PlayerMock player = openReturningPlayer(server);
         InventoryView view = player.getOpenInventory();
-        click(server, view, 10, 11, 12, 19);
+        click(server, view, 12, 13, 14, 21);
         assertThat(maskedLine(view)).isEqualTo("● ● ● ●");
 
         TestTime time = new TestTime(server);

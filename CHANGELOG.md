@@ -5,6 +5,13 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Changed
+
+- Login and both registration keypads now use dark default titles and centered digits. Exit, Clear, masked progress and Confirm move to the bottom row. Custom titles and dialog colors stay unchanged.
+- 登录、设置密码和再次输入键盘的默认标题改为深色，数字居中。退出、清空、掩码进度和确认移到底栏。自定义标题和对话框配色保持不变。
+
 ## [5.0.0] - 2026-12-31
 
 UltiLogin 5.0.0 requires UltiTools-API 7.15.0 or later. Stop the server and back up your configuration and account data.

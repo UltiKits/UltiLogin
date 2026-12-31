@@ -70,8 +70,8 @@ class RegistrationPauseTest {
     private static final String CONSOLE = "Registration is paused";
     private static final String NOT_WRITTEN = "Could not write";
     private static final String NOT_DELETED = "Could not delete";
-    private static final int ONE = 10;
-    private static final int EXIT = 42;
+    private static final int ONE = 12;
+    private static final int EXIT = 45;
     private static int sequence;
 
     @Autowired private UltiLogin module;
