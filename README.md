@@ -678,6 +678,11 @@ UltiLogin sees each player's own address.
 
 ## 版本历史
 
+### v5.0.0 (2026-12-31)
+
+- Requires UltiTools-API 7.15.0 or later. Login and registration dialogs are off by default. See the [upgrade notes](CHANGELOG.md#500---2026-12-31).
+- 需要 UltiTools-API 7.15.0 或更高版本。登录和注册对话框默认关闭，详见[升级说明](CHANGELOG.md#500---2026-12-31)。
+
 ### v4.0.3 (2026-12-26)
 
 - 修复与改进，最低框架版本不变，不需要修改配置；完整内容见 [CHANGELOG.md](CHANGELOG.md)。

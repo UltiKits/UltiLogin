@@ -5,15 +5,62 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-## [Unreleased]
+## [5.0.0] - 2026-12-31
 
-- Refresh the optional panels with a lit gate, a gold submit button and fixed feedback lines. Login shows the configured time limit until feedback takes its place.
-- This build requires UltiTools-API 7.15.0 or later. Update the framework first.
-- Add opt-in login and registration dialogs with plain and panel views. Set `dialog-enabled: true` with
-  `gui-mode.enabled: false`. Passwords are visible while typing. Choose Use commands to continue in chat. Command and keypad defaults are unchanged.
-- 本次更新需要 UltiTools-API 7.15.0 或更高版本，请先升级框架。
-- 新增普通版和面板版登录、注册对话框。关闭数字键盘后设置 `dialog-enabled: true` 即可启用。
-  输入的密码会以明文显示。点「改用命令」可在聊天栏继续。命令和数字键盘的默认行为不变。
+UltiLogin 5.0.0 requires UltiTools-API 7.15.0 or later. Upgrade UltiTools first, then stop the server, back up your
+configuration and account data, replace the UltiLogin JAR and start the server. Upgrading from 4.x requires no changes
+to settings, accounts or passwords. If you are upgrading from before 4.0.0, first read the sections newer than your
+version in this order:
+
+1. [2.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#200---2026-10-21)
+2. [2.1.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#210---2026-11-09)
+3. [3.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#300---2026-12-07)
+4. [4.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#400---2026-12-24)
+
+### Login and registration
+
+- Login and registration dialogs are **off by default**. To enable them, set `dialog-enabled: true` and
+  `gui-mode.enabled: false` in `config/login.yml`. Command and numeric keypad defaults are unchanged.
+- **Passwords are visible in plain text as you type.** Choose **Use commands** to continue in chat.
+- The dialogs have plain and panel views. The panels feature a lit gate, a gold submit button and a fixed area for
+  feedback. The login panel shows the configured time limit until feedback replaces it.
+
+### Optional resource pack
+
+Players may be asked to accept a resource pack when they next join. If they decline, they can still use plain dialogs.
+To turn off panels, set `dialog-panel.mode` to `"off"` in the UltiTools configuration, including the quotes.
+
+### Custom translations
+
+New keys in `messages/<locale>.yml`:
+
+`login.config.comment.dialog.enabled`, `login.dialog.welcome`, `login.dialog.create`, `login.dialog.timeout`, `login.dialog.warning`, `login.dialog.commands`, `login.dialog.commands_unavailable`, `login.dialog.login_alias`, `login.dialog.register_alias`, `login.dialog.password`, `login.dialog.confirm`, `login.dialog.login`, `login.dialog.register`
+
+---
+
+UltiLogin 5.0.0 需要 UltiTools-API 7.15.0 或更高版本。先升级 UltiTools，再停服、备份配置和账号数据、替换 UltiLogin JAR，然后启动服务器。
+从 4.x 升级无需修改设置、账号或密码。从 4.0.0 以前的版本升级时，请先按顺序阅读下列更新日志中比你当前版本新的各节：
+
+1. [2.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#200---2026-10-21)
+2. [2.1.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#210---2026-11-09)
+3. [3.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#300---2026-12-07)
+4. [4.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#400---2026-12-24)
+
+### 登录与注册
+
+- 登录和注册对话框**默认关闭**。要启用，请在 `config/login.yml` 中设置 `dialog-enabled: true` 和 `gui-mode.enabled: false`。命令和数字键盘的默认行为不变。
+- **输入的密码会以明文显示。** 点「改用命令」可在聊天栏继续。
+- 对话框有普通版和面板版。面板上有亮灯的大门、金色提交按钮和固定的反馈区。登录面板先显示配置的登录时限，有反馈时原位显示反馈信息。
+
+### 可选材质包
+
+玩家下次进服时可能会收到启用材质包的询问。拒绝后仍可使用普通对话框。要关闭面板，请将 UltiTools 框架配置中的 `dialog-panel.mode` 设为 `"off"`（保留引号）。
+
+### 自定义翻译
+
+`messages/<locale>.yml` 新增以下键：
+
+`login.config.comment.dialog.enabled`, `login.dialog.welcome`, `login.dialog.create`, `login.dialog.timeout`, `login.dialog.warning`, `login.dialog.commands`, `login.dialog.commands_unavailable`, `login.dialog.login_alias`, `login.dialog.register_alias`, `login.dialog.password`, `login.dialog.confirm`, `login.dialog.login`, `login.dialog.register`
 
 ## [4.0.3] - 2026-12-26
 
