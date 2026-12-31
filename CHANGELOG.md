@@ -7,6 +7,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Refresh the optional panels with a lit gate, a gold submit button and fixed feedback lines. Login shows the configured time limit until feedback takes its place.
 - This build requires UltiTools-API 7.15.0 or later. Update the framework first.
 - Add opt-in login and registration dialogs with plain and panel views. Set `dialog-enabled: true` with
   `gui-mode.enabled: false`. Passwords are visible while typing. Choose Use commands to continue in chat. Command and keypad defaults are unchanged.

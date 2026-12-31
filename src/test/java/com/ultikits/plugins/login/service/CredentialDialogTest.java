@@ -37,6 +37,7 @@ import java.net.InetSocketAddress;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -54,6 +55,81 @@ class CredentialDialogTest {
     @Autowired private LoginConfig config;
     @Autowired private UiService ui;
     private static final String SAMPLE = "Sample<red>37";
+
+    @Autowired private com.ultikits.ultitools.text.Messages messages;
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void gateFitsBothLanguagesAndKeepsHeaderHeight(boolean english, ServerMock server) {
+        var locale = english ? Locale.US : Locale.SIMPLIFIED_CHINESE;
+        var player = join(server, english ? "GateEnglish12345" : "GateChinese12345");
+        player.setLocale(locale);
+        var prompts = new CredentialDialogs(service);
+        for (boolean login : new boolean[]{false, true}) {
+            for (boolean retry : new boolean[]{false, true}) {
+                var feedback = service.text(player, login ? "login.dialog.commands_unavailable" : "login.auth.registration_paused");
+                var state = new CredentialDialogs.State(login, retry ? feedback : null);
+                var layout = prompts.form(player, state, prompts.fields(player));
+                var scope = TestLayout.scope(layout, locale, t -> messages.render(t, locale));
+                var drawing = TestLayout.record(layout, scope);
+                assertThat(drawing.lines().toString()).doesNotContain("item.minecraft.", "block.minecraft.")
+                        .contains(english ? "visible" : "明文");
+                if (retry) assertThat(drawing.lines().toString()).contains(PlainTextComponentSerializer.plainText().serialize(feedback));
+                else if (login) assertThat(drawing.lines().toString()).contains("60");
+                assertThat(layout.noTitle()).isTrue();
+                var leave = layout.parts().style(layout.theme(), com.ultikits.ultitools.ui.layout.LayoutPart.LEAVE, layout.partState());
+                assertThat(leave.fill()).isEqualTo(0x252c41);
+                assertThat(leave.topLeftRadius()).isZero();
+                var page = (FormPage<?>) layout.root();
+                assertThat(page.controls()).isEmpty();
+                var header = (Node.Stack<?>) ((CredentialDialogs.Header) page.header()).build(scope);
+                int lineY = login ? 54 : 27;
+                if (login || retry) assertThat(header.layers()).anyMatch(layer ->
+                        layer.y() == lineY && layer.child() instanceof Node.Label<?>);
+                assertThat(header.width()).isEqualTo(288);
+                assertThat(header.height()).isEqualTo(login ? 63 : 45);
+                assertThat(header.height() + page.form().inputs().size() * 43 + 26).isLessThanOrEqualTo(162);
+                assertThat(header.layers()).anyMatch(l -> l.child() instanceof Node.Stack<?>);
+                assertThat(header.layers()).anyMatch(l -> l.child() instanceof Node.Icon<?> icon
+                        && icon.icon().equals(com.ultikits.ultitools.ui.UiIcon.item(org.bukkit.Material.TRIAL_KEY)));
+                int bytes = new com.google.gson.GsonBuilder()
+                        .registerTypeAdapter(Node.class, (com.google.gson.JsonSerializer<Node<?>>)
+                                (node, type, context) -> context.serialize(node, node.getClass()))
+                        .create().toJson(java.util.List.of(header, page.form().inputs(), page.form().submit()))
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+                System.out.printf("%s login=%s retry=%s layout JSON bytes %d%n", locale, login, retry, bytes);
+                assertThat(bytes).isBetween(2000, 120 * 1024 - 1);
+            }
+        }
+    }
+
+    @Test
+    void wideCommandCaptionKeepsFullHintAndHeaderAction(ServerMock server) {
+        var player = join(server, "CustomCommands");
+        var caption = "Use the login or registration command in chat instead";
+        var prompts = new CredentialDialogs(service);
+        var normal = prompts.header(player, new CredentialDialogs.State(true, null));
+        var header = new CredentialDialogs.Header(normal.title(), Component.text("Long feedback ".repeat(10)),
+                Text.plain(caption), normal.panelTitle(), normal.warning(), true, normal.timeout());
+        var layout = com.ultikits.ultitools.ui.Layout.<CredentialDialogs.Action>builder(normal.panelTitle())
+                .noTitle().theme(Theme.DARK).root(header).build();
+        var scope = TestLayout.scope(layout, Locale.US, t -> messages.render(t, Locale.US));
+        var drawing = TestLayout.record(layout, scope);
+        assertThat(drawing.clickKey("commands")).isInstanceOf(CredentialDialogs.UseCommands.class);
+        assertThat(drawing.targets()).anyMatch(t -> "commands".equals(t.key()) && caption.equals(t.hint()));
+    }
+
+    private static void advanceUntil(TestTime time, BooleanSupplier ready) {
+        for (int tick = 0; tick < 30 && !ready.getAsBoolean(); tick++) {
+            time.advanceTicks(1);
+        }
+        assertThat(ready.getAsBoolean()).as("dialog outcome within 30 ticks").isTrue();
+    }
+
+    private static void awaitFeedback(TestTime time, TestDialogs dialogs, ConnectedPlayer player, String text) {
+        advanceUntil(time, () -> dialogs.current(player)
+                .map(form -> String.join(" ", form.body()).contains(text)).orElse(false));
+    }
 
     private ConnectedPlayer join(ServerMock server, String name) {
         var player = ConnectedPlayer.join(server, name);
@@ -81,13 +157,15 @@ class CredentialDialogTest {
             assertThat(dialogs.layout(player).isEmpty()).isEqualTo(plain);
             assertThat(String.join(" ", dialogs.current(player).orElseThrow().body())).contains("visible");
             dialogs.submit(player, Map.of("password", SAMPLE, "confirm", "OtherSample"));
+            awaitFeedback(time, dialogs, player, "do not match");
+            // Seeing feedback does not mean the next submit is accepted in the same tick.
             time.advanceTicks(12);
             var retry = dialogs.current(player).orElseThrow();
             assertThat(retry.values().values()).containsOnly("");
             assertThat(String.join(" ", retry.body())).contains("do not match").doesNotContain(SAMPLE);
             assertThat(service.isRegistered(id)).isFalse();
             dialogs.submit(player, Map.of("password", SAMPLE, "confirm", SAMPLE));
-            time.advanceTicks(12);
+            advanceUntil(time, () -> service.isLoggedIn(id) && dialogs.current(player).isEmpty());
             assertThat(service.isLoggedIn(id)).isTrue();
             assertThat(dialogs.current(player)).isEmpty();
 
@@ -96,12 +174,13 @@ class CredentialDialogTest {
             assertThat(dialogs.layout(player).isEmpty()).isEqualTo(plain);
             assertThat(dialogs.current(player).orElseThrow().values()).containsExactlyEntriesOf(Map.of("password", ""));
             dialogs.submit(player, Map.of("password", "OtherSample"));
+            awaitFeedback(time, dialogs, player, "Remaining attempts");
             time.advanceTicks(12);
             assertThat(service.isLoggedIn(id)).isFalse();
             assertThat(dialogs.current(player).orElseThrow().values().values()).containsOnly("");
             assertThat(String.join(" ", dialogs.current(player).orElseThrow().body())).contains("Remaining attempts: 1");
             dialogs.submit(player, Map.of("password", SAMPLE));
-            time.advanceTicks(12);
+            advanceUntil(time, () -> service.isLoggedIn(id) && dialogs.current(player).isEmpty());
             assertThat(service.isLoggedIn(id)).isTrue();
             assertThat(dialogs.current(player)).isEmpty();
             assertThat(log.entries()).isNotEmpty();
@@ -132,8 +211,10 @@ class CredentialDialogTest {
                 var header = prompts.header(player, new CredentialDialogs.State(registered, feedback));
                 var scope = TestLayout.scope(layout, Locale.US, text -> Component.empty());
                 assertThat(header.commands()).isEqualTo(Text.plain("Use commands"));
-                var packed = (Node.Flow<?>) header.build(scope);
-                assertThat(((Node.Label<?>) packed.children().getFirst()).text()).isEqualTo(Text.plain("Wrong password"));
+                if (!registered) assertThat(header.panelTitle()).isEqualTo(Text.plain("Create account"));
+                var packed = (Node.Stack<?>) header.build(scope);
+                assertThat(packed.layers()).anyMatch(l -> l.child() instanceof Node.Label<?> label
+                        && label.text().equals(Text.plain("Wrong password")));
                 assertThat(form.icon()).isNull();
                 if (!registered) {
                     assertThat(form.inputs().getLast().label()).isEqualTo(Text.plain("Confirm password"));
@@ -182,12 +263,14 @@ class CredentialDialogTest {
         time.advanceTicks(26);
         String longValue = "X".repeat(129);
         dialogs.submit(player, Map.of("password", longValue, "confirm", longValue));
+        awaitFeedback(time, dialogs, player, english ? "too long" : "太长");
         time.advanceTicks(12);
         assertThat(dialogs.layout(player)).isPresent();
         assertThat(String.join(" ", dialogs.current(player).orElseThrow().body()))
                 .contains(english ? "too long" : "太长").contains("32");
         assertThat(service.isRegistered(id)).isFalse();
         dialogs.submit(player, Map.of("password", "abc", "confirm", "abc"));
+        awaitFeedback(time, dialogs, player, english ? "too short" : "太短");
         time.advanceTicks(12);
         assertThat(dialogs.layout(player)).isPresent();
         assertThat(String.join(" ", dialogs.current(player).orElseThrow().body()))
@@ -198,6 +281,7 @@ class CredentialDialogTest {
         time.advanceTicks(12);
         server.dispatchCommand(player, "login OtherPass8");
         dialogs.submit(player, Map.of("password", "OtherPass9"));
+        awaitFeedback(time, dialogs, player, english ? "Too many" : "次数过多");
         time.advanceTicks(12);
         assertThat(service.isLocked(player)).isTrue();
         assertThat(dialogs.layout(player)).isPresent();
@@ -291,7 +375,11 @@ class CredentialDialogTest {
     void submissionRechecksIpCapAndOnlyCommitsOnce(ServerMock server, TestDialogs dialogs) {
         var player = join(server, "FirstDialog");
         var second = join(server, "SecondDialog");
-        player.setAddress(new InetSocketAddress("192.0.2.38", 25565));
+        // Other tests retain accounts with random MockBukkit addresses in 192.0.2.0/24.
+        String ip = "198.51.100.38";
+        var accounts = module.getDataOperator(AccountData.class);
+        assertThat(AccountWrites.find(accounts, "register_ip", ip)).isEmpty();
+        player.setAddress(new InetSocketAddress(ip, 25565));
         second.setAddress(player.getAddress());
         var time = new TestTime(server);
         int limit = config.getMaxRegisterPerIp();
@@ -301,19 +389,23 @@ class CredentialDialogTest {
             dialogs.submit(player, answers);
             dialogs.submit(player, answers);
             dialogs.submit(second, answers);
-            time.advanceTicks(15);
+            awaitFeedback(time, dialogs, second, "registration limit");
+            assertThat(AccountWrites.find(accounts, "register_ip", ip))
+                    .extracting(AccountData::getPlayerUuid).containsExactly(player.getUniqueId().toString());
             assertThat(service.isLoggedIn(player.getUniqueId())).isTrue();
             assertThat(service.isRegistered(second.getUniqueId())).isFalse();
             assertThat(String.join(" ", dialogs.current(second).orElseThrow().body())).contains("registration limit");
             assertThat(dialogs.current(second).orElseThrow().values().values()).containsOnly("");
             service.invalidateSession(player.getUniqueId());
-            time.advanceTicks(10);
+            advanceUntil(time, () -> dialogs.current(player)
+                    .map(form -> form.values().size() == 1 && form.values().containsKey("password")).orElse(false));
             dialogs.submit(player, Map.of("password", "WrongExample"));
             dialogs.submit(player, Map.of("password", "WrongExample"));
-            time.advanceTicks(10);
+            awaitFeedback(time, dialogs, player, "Remaining attempts");
             assertThat(service.getRemainingAttempts(player)).isEqualTo(1);
         } finally {
             config.setMaxRegisterPerIp(limit);
+            service.unregister(player.getUniqueId());
         }
     }
 
