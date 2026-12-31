@@ -5,15 +5,73 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-## [Unreleased]
+## [5.0.0] - 2026-12-31
 
-- Refresh the optional panels with a lit gate, a gold submit button and fixed feedback lines. Login shows the configured time limit until feedback takes its place.
-- This build requires UltiTools-API 7.15.0 or later. Update the framework first.
-- Add opt-in login and registration dialogs with plain and panel views. Set `dialog-enabled: true` with
-  `gui-mode.enabled: false`. Passwords are visible while typing. Choose Use commands to continue in chat. Command and keypad defaults are unchanged.
-- 本次更新需要 UltiTools-API 7.15.0 或更高版本，请先升级框架。
-- 新增普通版和面板版登录、注册对话框。关闭数字键盘后设置 `dialog-enabled: true` 即可启用。
-  输入的密码会以明文显示。点「改用命令」可在聊天栏继续。命令和数字键盘的默认行为不变。
+UltiLogin 5.0.0 requires UltiTools-API 7.15.0 or later. Stop the server and back up your configuration and account data.
+Replace both the UltiTools and UltiLogin JARs, then start the server. Upgrading from 4.0.3 requires no changes
+to settings, accounts or passwords. If you run an earlier version, first read the sections below that are newer than
+your version, in order. See 4.0.2 for email reward commands and 4.0.3 for short keypad passwords.
+
+1. [2.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#200---2026-10-21)
+2. [2.1.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#210---2026-11-09)
+3. [3.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#300---2026-12-07)
+4. [4.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#400---2026-12-24)
+5. [4.0.2](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#402---2026-12-25)
+6. [4.0.3](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#403---2026-12-26)
+
+### Login and registration
+
+- Login and registration dialogs are **off by default**. To enable them, set `dialog-enabled: true` and
+  `gui-mode.enabled: false` in `config/login.yml`. Command and numeric keypad defaults are unchanged.
+- **Passwords are visible in plain text as you type.** Keep server DEBUG logging off because it can record submitted passwords.
+  Choose **Use commands** to continue in chat.
+- The dialogs have plain and panel views. The panels feature a lit gate, a gold submit button and a fixed area for
+  feedback. The login panel shows the configured time limit until feedback replaces it.
+
+### Optional resource pack
+
+Once someone opens a panel or dialog on the server for the first time, players may be offered a resource pack on
+subsequent joins. The optional login and registration dialogs count, but standalone forms do not. Players who decline
+can still use plain dialogs.
+To turn off panels, open `plugins/UltiTools/config.yml` and set `mode: "off"` under `dialog-panel`, keeping the quotes.
+If you upgraded from an older framework and the section is missing, add it yourself. Save the file and run `/ul reload`.
+
+### Custom translations
+
+New keys in `messages/<locale>.yml`:
+
+`login.config.comment.dialog.enabled`, `login.dialog.welcome`, `login.dialog.create`, `login.dialog.timeout`, `login.dialog.warning`, `login.dialog.commands`, `login.dialog.commands_unavailable`, `login.dialog.login_alias`, `login.dialog.register_alias`, `login.dialog.password`, `login.dialog.confirm`, `login.dialog.login`, `login.dialog.register`
+
+---
+
+UltiLogin 5.0.0 需要 UltiTools-API 7.15.0 或更高版本。先停服，备份配置和账号数据，再替换 UltiTools 和 UltiLogin 两个 JAR，然后启动服务器。
+从 4.0.3 升级无需修改设置、账号或密码。从更早版本升级时，请先按顺序阅读下列更新日志中比你当前版本新的各节。
+4.0.2 说明了如何检查邮箱奖励命令，4.0.3 说明了如何处理位数不足的数字键盘密码。
+
+1. [2.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#200---2026-10-21)
+2. [2.1.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#210---2026-11-09)
+3. [3.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#300---2026-12-07)
+4. [4.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#400---2026-12-24)
+5. [4.0.2](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#402---2026-12-25)
+6. [4.0.3](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#403---2026-12-26)
+
+### 登录与注册
+
+- 登录和注册对话框**默认关闭**。要启用，请在 `config/login.yml` 中设置 `dialog-enabled: true` 和 `gui-mode.enabled: false`。命令和数字键盘的默认行为不变。
+- **输入的密码会以明文显示。** 请关闭服务器 DEBUG 日志，避免记录提交的密码。点「改用命令」可在聊天栏继续。
+- 对话框有普通版和面板版。面板上有亮灯的大门、金色提交按钮和固定的反馈区。登录面板先显示配置的登录时限，有反馈时原位显示反馈信息。
+
+### 可选材质包
+
+服务器上第一次有人打开面板或对话框后，玩家再次进服时才可能收到启用材质包的询问。可选的登录和注册对话框会触发这一机制，单独的表单不会。
+拒绝材质包后仍可使用普通对话框。要关闭面板，请在 `plugins/UltiTools/config.yml` 的
+`dialog-panel` 下设置 `mode: "off"`（保留引号）。从旧版框架升级后，如果配置中没有这一节，请自行添加。保存后执行 `/ul reload`。
+
+### 自定义翻译
+
+`messages/<locale>.yml` 新增以下键：
+
+`login.config.comment.dialog.enabled`, `login.dialog.welcome`, `login.dialog.create`, `login.dialog.timeout`, `login.dialog.warning`, `login.dialog.commands`, `login.dialog.commands_unavailable`, `login.dialog.login_alias`, `login.dialog.register_alias`, `login.dialog.password`, `login.dialog.confirm`, `login.dialog.login`, `login.dialog.register`
 
 ## [4.0.3] - 2026-12-26
 
