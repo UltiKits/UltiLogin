@@ -8,7 +8,7 @@ import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.config.ConfigOverride;
 import com.ultikits.ultitools.testkit.time.TestTime;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -31,18 +31,18 @@ import static org.assertj.core.api.Assertions.assertThat;
                 value = "'&6Confirm Password'")
 })
 class RegisterGUIPageTitleTest {
-    private static final int[] DIGITS_1234 = {10, 11, 12, 19};
-    private static final int[] DIGITS_1235 = {10, 11, 12, 20};
-    private static final int[] DIGITS_1111 = {10, 10, 10, 10};
-    private static final Component REGISTER_TITLE = Component.text("Set Password", NamedTextColor.GOLD);
-    private static final Component CONFIRM_TITLE = Component.text("Confirm Password", NamedTextColor.GOLD);
+    private static final int[] DIGITS_1234 = {12, 13, 14, 21};
+    private static final int[] DIGITS_1235 = {12, 13, 14, 22};
+    private static final int[] DIGITS_1111 = {12, 12, 12, 12};
+    private static final Component REGISTER_TITLE = Component.text("Set Password", TextColor.color(0x243651));
+    private static final Component CONFIRM_TITLE = Component.text("Confirm Password", TextColor.color(0x243651));
 
     @Autowired private LoginService service;
 
     @Test
     void registersWithZero(ServerMock server) {
         PlayerMock player = openPage(server, "ZeroDigit");
-        int[] digits = {38, 10, 38, 11};
+        int[] digits = {40, 12, 40, 13};
         type(server, player, digits);
         assertThat(player.getOpenInventory().title()).isEqualTo(CONFIRM_TITLE);
         type(server, player, digits);

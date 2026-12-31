@@ -60,7 +60,7 @@ import static org.mockito.Mockito.when;
 class CredentialGuiIdentityTest {
 
     /** Raw slot 10 is the keypad's "1" in the 54-slot credential GUI. */
-    private static final int KEYPAD_RAW_SLOT = 10;
+    private static final int KEYPAD_RAW_SLOT = 12;
     /** A 6-row top inventory has raw slots 0-53; raw slot 60 is in the player's own rows. */
     private static final int OWN_ROWS_RAW_SLOT = 60;
 
@@ -212,11 +212,11 @@ class CredentialGuiIdentityTest {
         assertThat(player.getInventory().getItem(0)).isEqualTo(new ItemStack(Material.DIAMOND, 3));
         assertThat(player.getInventory().getItem(9)).isEqualTo(new ItemStack(Material.OAK_LOG, 16));
         assertThat(view.getTopInventory().getItem(KEYPAD_RAW_SLOT)).isNotNull()
-                .extracting(ItemStack::getType).isEqualTo(Material.WHITE_WOOL);
+                .extracting(ItemStack::getType).isEqualTo(Material.LAPIS_LAZULI);
     }
 
     private String mask() {
-        return player.getOpenInventory().getTopInventory().getItem(4).getItemMeta().getLore().get(1);
+        return player.getOpenInventory().getTopInventory().getItem(49).getItemMeta().getLore().get(1);
     }
 
     @Test

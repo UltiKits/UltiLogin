@@ -486,7 +486,8 @@ gives you a plain dialog. Keep `login` and `register` in `allowed-commands` for 
 ### GUI 模式（可选）
 
 - 玩家加入后自动弹出 GUI 界面
-- 通过点击数字按钮 (0-9) 输入密码
+- 中间的青金石按行排列为 1–9，下面的末影珍珠是 0。悬停可看数字。
+- 底栏从左到右是退出、清空本次输入、查看掩码进度和确认。
 - 密码为固定位数的纯数字（默认 4 位）
 - 输入完成后自动提交
 - 按 Esc 等方式关闭 GUI 后会自动重新打开；点“退出”则不再弹出，留出时间输入 `/login <密码>`
@@ -501,6 +502,9 @@ gives you a plain dialog. Keep `login` and `register` in `allowed-commands` for 
 
 键盘密码的位数少于配置的玩家，请让其用 `/changepassword <旧密码> <新密码> <确认>` 重新设一个密码（需要 `ultilogin.changepassword` 权限），
 或由管理员执行 `/logadmin reset <玩家> <密码>` 重设。
+
+The keypad uses lapis lazuli for 1–9 and an ender pearl for 0. Hover to read a digit.
+The bottom row holds Exit, Clear, masked progress and Confirm from left to right.
 
 **Servers that switched from command mode to GUI mode**: an older password can contain letters or have another length, and
 the number pad cannot enter it. The chat prompt shown with the keypad, the Exit button and the reply to a wrong try all

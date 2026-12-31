@@ -11,6 +11,7 @@ import com.ultikits.ultitools.testkit.config.ConfigOverride;
 import com.ultikits.ultitools.testkit.time.TestTime;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -37,9 +38,9 @@ import static org.assertj.core.api.Assertions.assertThat;
         @ConfigOverride(module = UltiLogin.class, entity = LoginConfig.class, key = "session-enabled", value = "false"),
         @ConfigOverride(module = UltiLogin.class, entity = LoginConfig.class, key = "gui-mode.password-length", value = "4")})
 class KeypadRegistrationLengthTest {
-    private static final int ONE = 10;
-    private static final int TWO = 11;
-    private static final int CONFIRM = 24;
+    private static final int ONE = 12;
+    private static final int TWO = 13;
+    private static final int CONFIRM = 53;
     private static final String WRONG_LENGTH = "Password must be 4 digits!";
     private static final String REPEAT = "Please enter the password again to confirm";
     private static int sequence;
@@ -214,7 +215,7 @@ class KeypadRegistrationLengthTest {
     // ==================== fixture helpers ====================
 
     private void assertStep(ConfigTextDefaults title) {
-        assertThat(player.getOpenInventory().title()).isEqualTo(service.text(player, title));
+        assertThat(player.getOpenInventory().title()).isEqualTo(service.text(player, title).color(TextColor.color(0x243651)));
     }
 
     private void assertRegisteredWith(String password) {
