@@ -682,6 +682,11 @@ UltiLogin sees each player's own address.
 
 ## 版本历史
 
+### v5.1.0 (2027-01-01)
+
+- Login and registration keypads now have centered digits and bottom-row controls. See the [release notes](CHANGELOG.md#510---2027-01-01).
+- 登录和注册键盘的数字居中排列，操作按钮移到底栏。详见[更新说明](CHANGELOG.md#510---2027-01-01)。
+
 ### v5.0.0 (2026-12-31)
 
 - Requires UltiTools-API 7.15.0 or later. Login and registration dialogs are off by default. See the [upgrade notes](CHANGELOG.md#500---2026-12-31).

@@ -5,12 +5,23 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-## [Unreleased]
+## [5.1.0] - 2027-01-01
 
-### Changed
+UltiLogin 5.1.0 requires UltiTools-API 7.15.0 or later. To upgrade from 5.0.0, stop the server, back up your configuration and account data, replace the UltiLogin JAR and start the server again. Your settings and saved data need no changes. If you use an earlier version, read the 5.0.0 section first.
 
-- Login and both registration keypads now use dark default titles and centered digits. Exit, Clear, masked progress and Confirm move to the bottom row. Custom titles and dialog colors stay unchanged.
-- 登录、设置密码和再次输入键盘的默认标题改为深色，数字居中。退出、清空、掩码进度和确认移到底栏。自定义标题和对话框配色保持不变。
+### Numeric keypads
+
+- The login keypad and both registration steps now have centered digits. Lapis lazuli represents 1–9 and an ender pearl represents 0. Hover over an item to read the digit.
+- The bottom row now holds Exit, Clear, masked password progress and Confirm, from left to right.
+- Default keypad titles are now dark for better contrast. Custom titles keep their formatting. Dialog colors are unchanged.
+
+UltiLogin 5.1.0 需要 UltiTools-API 7.15.0 或更高版本。从 5.0.0 升级时，请先停服，备份配置和账号数据，替换 UltiLogin JAR 后再启动。设置和已保存的数据无需改动。从更早版本升级，请先阅读下方的 5.0.0 一节。
+
+### 数字键盘
+
+- 登录、设置密码和再次输入密码时，键盘上的数字都改为居中排列。青金石代表 1–9，末影珍珠代表 0，鼠标悬停即可查看数字。
+- 底栏从左到右依次为退出、清空、用掩码显示的输入进度和确认。
+- 键盘默认标题改为深色，更容易辨认。自定义标题的格式不会被覆盖，对话框配色保持不变。
 
 ## [5.0.0] - 2026-12-31
 
