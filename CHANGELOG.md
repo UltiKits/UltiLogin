@@ -8,27 +8,31 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [5.0.0] - 2026-12-31
 
 UltiLogin 5.0.0 requires UltiTools-API 7.15.0 or later. Upgrade UltiTools first, then stop the server, back up your
-configuration and account data, replace the UltiLogin JAR and start the server. Upgrading from 4.x requires no changes
-to settings, accounts or passwords. If you are upgrading from before 4.0.0, first read the sections newer than your
-version in this order:
+configuration and account data, replace the UltiLogin JAR and start the server. Upgrading from 4.0.3 requires no changes
+to settings, accounts or passwords. If you run an earlier version, first read the sections below that are newer than
+your version, in order. See 4.0.2 for email reward commands and 4.0.3 for short keypad passwords.
 
 1. [2.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#200---2026-10-21)
 2. [2.1.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#210---2026-11-09)
 3. [3.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#300---2026-12-07)
 4. [4.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#400---2026-12-24)
+5. [4.0.2](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#402---2026-12-25)
+6. [4.0.3](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#403---2026-12-26)
 
 ### Login and registration
 
 - Login and registration dialogs are **off by default**. To enable them, set `dialog-enabled: true` and
   `gui-mode.enabled: false` in `config/login.yml`. Command and numeric keypad defaults are unchanged.
-- **Passwords are visible in plain text as you type.** Choose **Use commands** to continue in chat.
+- **Passwords are visible in plain text as you type.** Keep server DEBUG logging off because it can record submitted passwords.
+  Choose **Use commands** to continue in chat.
 - The dialogs have plain and panel views. The panels feature a lit gate, a gold submit button and a fixed area for
   feedback. The login panel shows the configured time limit until feedback replaces it.
 
 ### Optional resource pack
 
 Players may be asked to accept a resource pack when they next join. If they decline, they can still use plain dialogs.
-To turn off panels, set `dialog-panel.mode` to `"off"` in the UltiTools configuration, including the quotes.
+To turn off panels, open `plugins/UltiTools/config.yml` and set `mode: "off"` under `dialog-panel`, keeping the quotes.
+If you upgraded from an older framework and the section is missing, add it yourself. Save the file and run `/ul reload`.
 
 ### Custom translations
 
@@ -39,22 +43,26 @@ New keys in `messages/<locale>.yml`:
 ---
 
 UltiLogin 5.0.0 需要 UltiTools-API 7.15.0 或更高版本。先升级 UltiTools，再停服、备份配置和账号数据、替换 UltiLogin JAR，然后启动服务器。
-从 4.x 升级无需修改设置、账号或密码。从 4.0.0 以前的版本升级时，请先按顺序阅读下列更新日志中比你当前版本新的各节：
+从 4.0.3 升级无需修改设置、账号或密码。从更早版本升级时，请先按顺序阅读下列更新日志中比你当前版本新的各节。
+4.0.2 说明了如何检查邮箱奖励命令，4.0.3 说明了如何处理位数不足的数字键盘密码。
 
 1. [2.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#200---2026-10-21)
 2. [2.1.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#210---2026-11-09)
 3. [3.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#300---2026-12-07)
 4. [4.0.0](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#400---2026-12-24)
+5. [4.0.2](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#402---2026-12-25)
+6. [4.0.3](https://github.com/UltiKits/UltiLogin/blob/v4.0.3/CHANGELOG.md#403---2026-12-26)
 
 ### 登录与注册
 
 - 登录和注册对话框**默认关闭**。要启用，请在 `config/login.yml` 中设置 `dialog-enabled: true` 和 `gui-mode.enabled: false`。命令和数字键盘的默认行为不变。
-- **输入的密码会以明文显示。** 点「改用命令」可在聊天栏继续。
+- **输入的密码会以明文显示。** 请关闭服务器 DEBUG 日志，避免记录提交的密码。点「改用命令」可在聊天栏继续。
 - 对话框有普通版和面板版。面板上有亮灯的大门、金色提交按钮和固定的反馈区。登录面板先显示配置的登录时限，有反馈时原位显示反馈信息。
 
 ### 可选材质包
 
-玩家下次进服时可能会收到启用材质包的询问。拒绝后仍可使用普通对话框。要关闭面板，请将 UltiTools 框架配置中的 `dialog-panel.mode` 设为 `"off"`（保留引号）。
+玩家下次进服时可能会收到启用材质包的询问。拒绝后仍可使用普通对话框。要关闭面板，请在 `plugins/UltiTools/config.yml` 的
+`dialog-panel` 下设置 `mode: "off"`（保留引号）。从旧版框架升级后，如果配置中没有这一节，请自行添加。保存后执行 `/ul reload`。
 
 ### 自定义翻译
 
