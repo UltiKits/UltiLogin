@@ -59,7 +59,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("Credential GUI allowance decided by identity and the top inventory (UltiLogin#35)")
 class CredentialGuiIdentityTest {
 
-    /** Raw slot 10 is the keypad's "1" in the 54-slot credential GUI. */
+    /** Raw slot for the keypad's "1" in the 54-slot credential GUI. */
     private static final int KEYPAD_RAW_SLOT = 12;
     /** A 6-row top inventory has raw slots 0-53; raw slot 60 is in the player's own rows. */
     private static final int OWN_ROWS_RAW_SLOT = 60;

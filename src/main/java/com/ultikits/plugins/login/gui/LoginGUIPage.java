@@ -23,9 +23,9 @@ import java.util.UUID;
  * GUI page for player login with numeric keypad.
  * 54-slot GUI with:
  * - Digits 0-9
- * - Confirm button (green)
- * - Clear button (red)
- * - Exit button (orange); while /login is allowed, the keypad then stays closed so that the player can type it
+ * - Confirm button (emerald)
+ * - Clear button (bucket)
+ * - Exit button (barrier). While /login is allowed, the keypad then stays closed so that the player can type it
  *
  * @author wisdomme
  * @version 1.0.0
