@@ -51,10 +51,14 @@ final class GatePanel {
         button.rect(2, 0, 76, 1, 0x57647d);
         button.rect(1, 15, 78, 1, 0x283041);
         Text commands = header.commands();
-        button.canvas.at(40 - scope.width(commands, SMALL, false) / 2, 5,
-                Node.<Action>text(commands).size(SMALL).color(WHITE));
-        panel.canvas.at(205, 4, Node.target(commands, (Action) new CredentialDialogs.UseCommands(),
-                button.canvas.build()).key("commands"));
+        int commandWidth = scope.width(commands, SMALL, false);
+        var label = Node.<Action>text(commands).size(SMALL).color(WHITE);
+        if (commandWidth <= 76) button.canvas.at(40 - commandWidth / 2, 5, label);
+        // ELLIPSIS already supplies the full caption as a hover hint.
+        else button.canvas.at(2, 5, Node.box(Style.builder().width(76).build(), label.overflow(Node.Overflow.ELLIPSIS)));
+        var target = Node.target(commands, (Action) new CredentialDialogs.UseCommands(),
+                button.canvas.build()).key("commands");
+        panel.canvas.at(205, 4, target);
         panel.center(scope, header.warning(), BODY, 36, 0xffdb87);
         if (error != null) {
             // Registration has only one spare line between the title and the warning.

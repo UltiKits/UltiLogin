@@ -59,7 +59,7 @@ class CredentialDialogTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void gateFitsBothLanguagesAndKeepsInputsStationary(boolean english, ServerMock server) {
+    void gateFitsBothLanguagesAndKeepsHeaderHeight(boolean english, ServerMock server) {
         var locale = english ? Locale.US : Locale.SIMPLIFIED_CHINESE;
         var player = join(server, english ? "GateEnglish12345" : "GateChinese12345");
         player.setLocale(locale);
@@ -81,7 +81,10 @@ class CredentialDialogTest {
                 assertThat(leave.topLeftRadius()).isZero();
                 var page = (FormPage<?>) layout.root();
                 assertThat(page.controls()).isEmpty();
-                var header = (Node.Stack<?>) prompts.header(player, state).build(scope);
+                var header = (Node.Stack<?>) ((CredentialDialogs.Header) page.header()).build(scope);
+                int lineY = login ? 54 : 27;
+                if (login || retry) assertThat(header.layers()).anyMatch(layer ->
+                        layer.y() == lineY && layer.child() instanceof Node.Label<?>);
                 assertThat(header.width()).isEqualTo(288);
                 assertThat(header.height()).isEqualTo(login ? 63 : 45);
                 assertThat(header.height() + page.form().inputs().size() * 43 + 26).isLessThanOrEqualTo(162);
@@ -97,6 +100,22 @@ class CredentialDialogTest {
                 assertThat(bytes).isBetween(2000, 120 * 1024 - 1);
             }
         }
+    }
+
+    @Test
+    void wideCommandCaptionKeepsFullHintAndHeaderAction(ServerMock server) {
+        var player = join(server, "CustomCommands");
+        var caption = "Use the login or registration command in chat instead";
+        var prompts = new CredentialDialogs(service);
+        var normal = prompts.header(player, new CredentialDialogs.State(true, null));
+        var header = new CredentialDialogs.Header(normal.title(), Component.text("Long feedback ".repeat(10)),
+                Text.plain(caption), normal.panelTitle(), normal.warning(), true, normal.timeout());
+        var layout = com.ultikits.ultitools.ui.Layout.<CredentialDialogs.Action>builder(normal.panelTitle())
+                .noTitle().theme(Theme.DARK).root(header).build();
+        var scope = TestLayout.scope(layout, Locale.US, t -> messages.render(t, Locale.US));
+        var drawing = TestLayout.record(layout, scope);
+        assertThat(drawing.clickKey("commands")).isInstanceOf(CredentialDialogs.UseCommands.class);
+        assertThat(drawing.targets()).anyMatch(t -> "commands".equals(t.key()) && caption.equals(t.hint()));
     }
 
     private ConnectedPlayer join(ServerMock server, String name) {
@@ -176,6 +195,7 @@ class CredentialDialogTest {
                 var header = prompts.header(player, new CredentialDialogs.State(registered, feedback));
                 var scope = TestLayout.scope(layout, Locale.US, text -> Component.empty());
                 assertThat(header.commands()).isEqualTo(Text.plain("Use commands"));
+                if (!registered) assertThat(header.panelTitle()).isEqualTo(Text.plain("Create account"));
                 var packed = (Node.Stack<?>) header.build(scope);
                 assertThat(packed.layers()).anyMatch(l -> l.child() instanceof Node.Label<?> label
                         && label.text().equals(Text.plain("Wrong password")));
