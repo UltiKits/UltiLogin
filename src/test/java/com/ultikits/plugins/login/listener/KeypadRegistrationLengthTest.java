@@ -4,6 +4,7 @@ import com.ultikits.plugins.login.UltiLogin;
 import com.ultikits.plugins.login.config.ConfigTextDefaults;
 import com.ultikits.plugins.login.config.LoginConfig;
 import com.ultikits.plugins.login.gui.CredentialGuiPage;
+import com.ultikits.plugins.login.gui.LoginGUIPage;
 import com.ultikits.plugins.login.service.LoginService;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
@@ -40,11 +41,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 class KeypadRegistrationLengthTest {
     private static final int ONE = 12;
     private static final int TWO = 13;
+    private static final int CLEAR = 47;
     private static final int CONFIRM = 53;
     private static final String WRONG_LENGTH = "Password must be 4 digits!";
     private static final String REPEAT = "Please enter the password again to confirm";
     private static int sequence;
 
+    @Autowired private UltiLogin module;
     @Autowired private LoginService service;
     @Autowired private LoginConfig config;
     private ServerMock server;
@@ -132,6 +135,178 @@ class KeypadRegistrationLengthTest {
         assertThat(lines()).containsExactly("Password must be 6 digits!");
         assertStep(ConfigTextDefaults.GUI_REGISTER_TITLE);
         assertThat(service.isRegistered(player.getUniqueId())).isFalse();
+    }
+
+    // ==================== manual and automatic submission (#159) ====================
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6})
+    void firstEntryAdvancesOnce(int offset) {
+        fillAndConfirm(ONE, offset);
+        assertThat(lines()).containsExactly(REPEAT);
+        assertStep(ConfigTextDefaults.GUI_CONFIRM_TITLE);
+        assertThat(service.isRegistered(player.getUniqueId())).isFalse();
+        press(ONE, 4);
+        advance(10);
+        assertRegisteredWith("1111");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6})
+    void matchingRepetitionRegistersOnce(int offset) {
+        press(ONE, 4);
+        advance(10);
+        lines();
+        fillAndConfirm(ONE, offset);
+        assertThat(lines()).containsExactly("Registration successful! Welcome to the server!");
+        assertRegisteredWith("1111");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6})
+    void mismatchResetsOnce(int offset) {
+        press(ONE, 4);
+        advance(10);
+        lines();
+        fillAndConfirm(TWO, offset);
+        assertThat(lines()).containsExactly("Passwords do not match!");
+        assertStep(ConfigTextDefaults.GUI_REGISTER_TITLE);
+        assertThat(service.isRegistered(player.getUniqueId())).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6})
+    void wrongEntryCostsOneAttempt(int offset) {
+        openLogin();
+        fillAndConfirm(ONE, offset);
+        assertThat(service.getRemainingAttempts(player)).isEqualTo(4);
+        assertThat(service.isLoggedIn(player.getUniqueId())).isFalse();
+        press(ONE, 4);
+        advance(5);
+        assertThat(service.getRemainingAttempts(player)).isEqualTo(3);
+    }
+
+    @Test
+    void distinctWrongEntriesStillLockAtTheConfiguredLimit() {
+        openLogin();
+        for (int attempt = 1; attempt <= 5; attempt++) {
+            assertThat(service.isLocked(player)).isFalse();
+            fillAndConfirm(ONE, 3);
+        }
+        assertThat(service.isLocked(player)).isTrue();
+        assertThat(service.login(player, "2222").isSuccess()).isFalse();
+    }
+
+    @Test
+    void repeatedConfirmCannotConsumeTheNextTry() {
+        openLogin();
+        press(ONE, 4);
+        press(CONFIRM, 2);
+        advance(1);
+        assertThat(service.getRemainingAttempts(player)).isEqualTo(4);
+        press(ONE, 4);
+        advance(4);
+        assertThat(service.getRemainingAttempts(player)).isEqualTo(4);
+        advance(1);
+        assertThat(service.getRemainingAttempts(player)).isEqualTo(3);
+    }
+
+    @Test
+    void clearingAndRetypingIdenticalDigitsRestartsTheDelay() {
+        press(ONE, 4);
+        advance(2);
+        press(CONFIRM, 1);
+        press(CLEAR, 1);
+        press(ONE, 4);
+        advance(4);
+        assertThat(lines()).isEmpty();
+        assertStep(ConfigTextDefaults.GUI_REGISTER_TITLE);
+        advance(2);
+        assertThat(lines()).containsExactly(REPEAT);
+        assertStep(ConfigTextDefaults.GUI_CONFIRM_TITLE);
+    }
+
+    @Test
+    void immediateRepetitionInTheNewWindowStillAutoSubmits() {
+        press(ONE, 4);
+        advance(6);
+        assertStep(ConfigTextDefaults.GUI_CONFIRM_TITLE);
+        press(ONE, 4);
+        advance(5);
+        assertRegisteredWith("1111");
+    }
+
+    @Test
+    void clearCancelsBothLoginSubmissions() {
+        openLogin();
+        press(ONE, 4);
+        press(CONFIRM, 1);
+        press(CLEAR, 1);
+        advance(6);
+        assertThat(service.getRemainingAttempts(player)).isEqualTo(5);
+        press(TWO, 4);
+        advance(5);
+        assertThat(service.isLoggedIn(player.getUniqueId())).isTrue();
+    }
+
+    @Test
+    void pendingShortLoginDoesNotSubmitEditedDigits() {
+        openLogin();
+        press(ONE, 1);
+        press(CONFIRM, 1);
+        press(TWO, 1);
+        advance(5);
+        assertThat(service.getRemainingAttempts(player)).isEqualTo(5);
+        press(CONFIRM, 2);
+        advance(1);
+        assertThat(service.getRemainingAttempts(player)).isEqualTo(4);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"close", "disconnect", "replace"})
+    void retiredLoginCannotSubmit(String action) {
+        openLogin();
+        press(ONE, 4);
+        press(CONFIRM, 1);
+        switch (action) {
+            case "close" -> player.closeInventory();
+            case "disconnect" -> player.disconnect();
+            case "replace" -> {
+                LoginGUIPage.open(player, module, service);
+                press(TWO, 1);
+            }
+            default -> throw new AssertionError(action);
+        }
+        advance(6);
+        assertThat(service.getRemainingAttempts(player)).isEqualTo(5);
+        if (action.equals("replace")) {
+            press(TWO, 3);
+            advance(5);
+            assertThat(service.isLoggedIn(player.getUniqueId())).isTrue();
+        }
+    }
+
+    private void openLogin() {
+        assertThat(service.register(player, "2222")).isTrue();
+        player.disconnect();
+        assertThat(player.reconnect()).isTrue();
+        advance(20);
+        assertStep(ConfigTextDefaults.GUI_LOGIN_TITLE);
+        assertThat(service.getRemainingAttempts(player)).isEqualTo(5);
+        lines();
+    }
+
+    private void fillAndConfirm(int digit, int offset) {
+        var keypad = player.getOpenInventory();
+        press(digit, 4);
+        if (offset > 0) {
+            advance(offset);
+        }
+        // After successful registration only a late click on the retired keypad is possible.
+        var view = service.isLoggedIn(player.getUniqueId()) ? keypad : player.getOpenInventory();
+        server.getPluginManager().callEvent(new InventoryClickEvent(view, SlotType.CONTAINER,
+                CONFIRM, ClickType.LEFT, InventoryAction.PICKUP_ALL));
+        advance(10);
     }
 
     // ==================== keypad mode turned off by a reload ====================

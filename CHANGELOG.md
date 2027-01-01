@@ -5,6 +5,22 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [5.1.1] - 2027-01-01
+
+UltiLogin 5.1.1 requires UltiTools-API 7.15.0 or later. To upgrade from 5.1.0, stop the server, back up your configuration and account data, replace the UltiLogin JAR and restart. No settings or saved data need changes.
+
+### Fixed
+
+- Pressing Confirm as the keypad submits the last digit no longer sends registration back to the first step or counts a wrong login twice.
+- Clear cancels pending submissions, even if the player enters the same digits again. Players with shorter numeric passwords can still use Confirm to log in.
+
+UltiLogin 5.1.1 需要 UltiTools-API 7.15.0 或更高版本。从 5.1.0 升级时，请先停服，备份配置和账号数据，替换 UltiLogin JAR 后再启动。配置和已保存的数据无需改动。
+
+### 修复
+
+- 数字键盘输满后再点确认，不会再让注册意外退回第一步，也不会把一次登录密码错误算成两次。
+- 清空输入会取消待提交的内容，即使重新输入相同数字也会重新计时。旧密码位数较少的玩家仍可点确认登录。
+
 ## [5.1.0] - 2027-01-01
 
 UltiLogin 5.1.0 requires UltiTools-API 7.15.0 or later. To upgrade from 5.0.0, stop the server, back up your configuration and account data, replace the UltiLogin JAR and start the server again. Your settings and saved data need no changes. If you use an earlier version, read the 5.0.0 section first.
