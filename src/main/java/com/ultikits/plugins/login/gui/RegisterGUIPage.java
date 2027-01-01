@@ -55,8 +55,9 @@ public final class RegisterGUIPage extends CredentialGuiPage {
         renderKeypad(this::onNumberClick);
 
         // Add control buttons
-        setButton(CONFIRM_SLOT, createConfirmIcon(), () -> runOnNextTick(this::processInput));
+        setButton(CONFIRM_SLOT, createConfirmIcon(), () -> submitOnce(this::processInput, false));
         setButton(CLEAR_SLOT, createClearIcon(), () -> {
+            inputChanged();
             passwordInput.setLength(0);
             updatePasswordDisplay();
         });
@@ -118,11 +119,12 @@ public final class RegisterGUIPage extends CredentialGuiPage {
     private void onNumberClick(int number) {
         if (passwordInput.length() < passwordLength) {
             passwordInput.append(number);
+            inputChanged();
             updatePasswordDisplay();
             
             // Auto-proceed if password is complete
             if (passwordInput.length() == passwordLength) {
-                loginService.scheduler().entity(player).runLater(Ticks.of(5), whileViewing(this::processInput));
+                submitOnce(this::processInput, true);
             }
         }
     }
@@ -146,6 +148,8 @@ public final class RegisterGUIPage extends CredentialGuiPage {
             showStageTitle(keypadTitle(player, loginService, ConfigTextDefaults.GUI_CONFIRM_TITLE));
 
             updatePasswordDisplay();
+            player.sendMessage(loginService.text(player, "login.gui.register_confirm_prompt"));
+        } else if (password.isEmpty()) {
             player.sendMessage(loginService.text(player, "login.gui.register_confirm_prompt"));
         } else {
             // Second phase: confirm password

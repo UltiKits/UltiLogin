@@ -489,7 +489,7 @@ gives you a plain dialog. Keep `login` and `register` in `allowed-commands` for 
 - 中间的青金石按行排列为 1–9，下面的末影珍珠是 0。悬停可看数字。
 - 底栏从左到右是退出、清空本次输入、查看掩码进度和确认。
 - 密码为固定位数的纯数字（默认 4 位）
-- 输入完成后自动提交
+- 输满后自动提交，再点确认也只提交一次。清空后重新输入会重新计时。
 - 按 Esc 等方式关闭 GUI 后会自动重新打开；点“退出”则不再弹出，留出时间输入 `/login <密码>`
 
 **从命令模式换成 GUI 模式的服务器**：老玩家的旧密码可能带字母，或位数不同，数字键盘输不进去。键盘弹出时的聊天提示、
@@ -505,6 +505,8 @@ gives you a plain dialog. Keep `login` and `register` in `allowed-commands` for 
 
 The keypad uses lapis lazuli for 1–9 and an ender pearl for 0. Hover to read a digit.
 The bottom row holds Exit, Clear, masked progress and Confirm from left to right.
+A full entry submits automatically. Clicking Confirm at the same time submits it only once.
+Clear cancels the pending submission.
 
 **Servers that switched from command mode to GUI mode**: an older password can contain letters or have another length, and
 the number pad cannot enter it. The chat prompt shown with the keypad, the Exit button and the reply to a wrong try all
@@ -681,6 +683,11 @@ UltiLogin sees each player's own address.
   into `plugins/UltiTools/pluginConfig/UltiLogin/messages/<locale>.yml`.
 
 ## 版本历史
+
+### v5.1.1 (2027-01-01)
+
+- Confirm and automatic submission now process each keypad entry once. See the [release notes](CHANGELOG.md#511---2027-01-01).
+- 数字键盘输满后再点确认，同一次输入只提交一次。详见[更新说明](CHANGELOG.md#511---2027-01-01)。
 
 ### v5.1.0 (2027-01-01)
 

@@ -53,8 +53,9 @@ public final class LoginGUIPage extends CredentialGuiPage {
         renderKeypad(this::onNumberClick);
 
         // Add control buttons
-        setButton(CONFIRM_SLOT, createConfirmIcon(), () -> runOnNextTick(this::attemptLogin));
+        setButton(CONFIRM_SLOT, createConfirmIcon(), () -> submitOnce(this::attemptLogin, false));
         setButton(CLEAR_SLOT, createClearIcon(), () -> {
+            inputChanged();
             passwordInput.setLength(0);
             updatePasswordDisplay();
         });
@@ -137,12 +138,12 @@ public final class LoginGUIPage extends CredentialGuiPage {
     private void onNumberClick(int number) {
         if (passwordInput.length() < passwordLength) {
             passwordInput.append(number);
+            inputChanged();
             updatePasswordDisplay();
             
             // Auto-submit if password is complete
             if (passwordInput.length() == passwordLength) {
-                // Small delay before auto-submit
-                loginService.scheduler().entity(player).runLater(Ticks.of(5), whileViewing(this::attemptLogin));
+                submitOnce(this::attemptLogin, true);
             }
         }
     }
@@ -160,6 +161,7 @@ public final class LoginGUIPage extends CredentialGuiPage {
         } else {
             // Clear password and show error
             passwordInput.setLength(0);
+            awaitNewInput();
             updatePasswordDisplay();
             player.sendMessage(result.getMessage());
             if (loginService.isLoginCommandAllowed() && !loginService.isLocked(player)) {

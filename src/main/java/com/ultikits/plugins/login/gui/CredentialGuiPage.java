@@ -2,6 +2,7 @@ package com.ultikits.plugins.login.gui;
 
 import com.ultikits.plugins.login.config.ConfigTextDefaults;
 import com.ultikits.plugins.login.service.LoginService;
+import com.ultikits.ultitools.scheduling.Ticks;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -28,6 +29,8 @@ public abstract class CredentialGuiPage {
     protected final LoginService loginService;
     private Component title;
     private Window active;
+    // Identity changes even when Clear is followed by the very same digits.
+    private Object entry = new Object();
 
     protected CredentialGuiPage(Player player, LoginService loginService, Component title) {
         this.player = player;
@@ -101,6 +104,34 @@ public abstract class CredentialGuiPage {
     protected abstract void render();
 
     public abstract void onClose(InventoryCloseEvent event);
+
+    protected final void inputChanged() {
+        entry = new Object();
+    }
+
+    protected final void submitOnce(Runnable action, boolean automatic) {
+        Object pending = entry;
+        if (pending == null) {
+            return;
+        }
+        Runnable submit = whileViewing(() -> {
+            if (entry == pending) {
+                // Retire all queued copies, but allow a fresh click to retry retained digits.
+                inputChanged();
+                action.run();
+            }
+        });
+        var scheduler = loginService.scheduler().entity(player);
+        if (automatic) {
+            scheduler.runLater(Ticks.of(5), submit);
+        } else {
+            scheduler.run(submit);
+        }
+    }
+
+    protected final void awaitNewInput() {
+        entry = null;
+    }
 
     protected final Runnable whileViewing(Runnable action) {
         Window window = active;
