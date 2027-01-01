@@ -149,6 +149,8 @@ public final class RegisterGUIPage extends CredentialGuiPage {
 
             updatePasswordDisplay();
             player.sendMessage(loginService.text(player, "login.gui.register_confirm_prompt"));
+        } else if (password.isEmpty()) {
+            player.sendMessage(loginService.text(player, "login.gui.register_confirm_prompt"));
         } else {
             // Second phase: confirm password
             if (password.equals(firstPassword)) {
@@ -188,7 +190,7 @@ public final class RegisterGUIPage extends CredentialGuiPage {
 
     private void showStageTitle(Component title) {
         setTitle(title);
-        runOnNextTick(this::openNextStage);
+        runOnNextTick(this::open);
     }
     
     /**

@@ -31,6 +31,9 @@ import java.util.List;
 import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 
 /** A password chosen on the registration keypad has the configured number of digits. */
 @DisplayName("registration takes a password of the configured length")
@@ -80,6 +83,9 @@ class KeypadRegistrationLengthTest {
 
         assertThat(lines()).containsExactly(WRONG_LENGTH);
         assertStep(ConfigTextDefaults.GUI_REGISTER_TITLE);
+        press(CONFIRM, 2);
+        advance(2);
+        assertThat(lines()).containsExactly(WRONG_LENGTH);
 
         press(ONE, 4 - digits);
         advance(10);
@@ -117,8 +123,8 @@ class KeypadRegistrationLengthTest {
         press(CONFIRM, 1);
         advance(10);
 
-        assertThat(lines()).containsExactly("Passwords do not match!");
-        assertStep(ConfigTextDefaults.GUI_REGISTER_TITLE);
+        assertThat(lines()).containsExactly(digits == 0 ? REPEAT : "Passwords do not match!");
+        assertStep(digits == 0 ? ConfigTextDefaults.GUI_CONFIRM_TITLE : ConfigTextDefaults.GUI_REGISTER_TITLE);
         assertThat(service.isRegistered(player.getUniqueId())).isFalse();
     }
 
@@ -140,10 +146,27 @@ class KeypadRegistrationLengthTest {
     // ==================== manual and automatic submission (#159) ====================
 
     @ParameterizedTest
-    @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6})
+    @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20})
     void firstEntryAdvancesOnce(int offset) {
         fillAndConfirm(ONE, offset);
-        assertThat(lines()).containsExactly(REPEAT);
+        // From tick six the click is on the empty confirmation keypad.
+        assertThat(lines()).isEqualTo(offset < 6 ? List.of(REPEAT) : List.of(REPEAT, REPEAT));
+        assertCanFinishRegistration();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10})
+    void twoConfirmsKeepTheSecondStep(int gap) {
+        press(ONE, 4);
+        press(CONFIRM, 1);
+        advance(gap);
+        press(CONFIRM, 1);
+        advance(10);
+        assertThat(lines()).isEqualTo(gap < 2 ? List.of(REPEAT) : List.of(REPEAT, REPEAT));
+        assertCanFinishRegistration();
+    }
+
+    private void assertCanFinishRegistration() {
         assertStep(ConfigTextDefaults.GUI_CONFIRM_TITLE);
         assertThat(service.isRegistered(player.getUniqueId())).isFalse();
         press(ONE, 4);
@@ -169,7 +192,9 @@ class KeypadRegistrationLengthTest {
         advance(10);
         lines();
         fillAndConfirm(TWO, offset);
-        assertThat(lines()).containsExactly("Passwords do not match!");
+        // Once the reset window opens, a new empty Confirm gets first-step validation.
+        String mismatch = "Passwords do not match!";
+        assertThat(lines()).isEqualTo(offset < 6 ? List.of(mismatch) : List.of(mismatch, WRONG_LENGTH));
         assertStep(ConfigTextDefaults.GUI_REGISTER_TITLE);
         assertThat(service.isRegistered(player.getUniqueId())).isFalse();
     }
@@ -184,6 +209,23 @@ class KeypadRegistrationLengthTest {
         press(ONE, 4);
         advance(5);
         assertThat(service.getRemainingAttempts(player)).isEqualTo(3);
+    }
+
+    @Test
+    void loginCanRetryRetainedDigitsAfterAnException() {
+        openLogin();
+        var failing = spy(service);
+        var failure = new IllegalStateException("simulated storage failure");
+        doThrow(failure).doCallRealMethod().when(failing).login(player, "2222");
+        LoginGUIPage.open(player, module, failing);
+        press(TWO, 4);
+        press(CONFIRM, 1);
+        advance(6);
+        verify(failing).login(player, "2222");
+        assertThat(service.isLoggedIn(player.getUniqueId())).isFalse();
+        press(CONFIRM, 1);
+        advance(1);
+        assertThat(service.isLoggedIn(player.getUniqueId())).isTrue();
     }
 
     @Test

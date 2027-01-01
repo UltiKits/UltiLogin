@@ -116,8 +116,8 @@ public abstract class CredentialGuiPage {
         }
         Runnable submit = whileViewing(() -> {
             if (entry == pending) {
-                // Consume before callbacks can clear the display or change the registration stage.
-                entry = null;
+                // Retire all queued copies, but allow a fresh click to retry retained digits.
+                inputChanged();
                 action.run();
             }
         });
@@ -129,15 +129,8 @@ public abstract class CredentialGuiPage {
         }
     }
 
-    protected final void openNextStage() {
-        open();
-        // Ignore a trailing Confirm on the tick the window changes. Keep normal empty-input
-        // validation once the new stage is visible, without invalidating a digit already typed.
-        loginService.scheduler().entity(player).run(whileViewing(() -> {
-            if (entry == null) {
-                inputChanged();
-            }
-        }));
+    protected final void awaitNewInput() {
+        entry = null;
     }
 
     protected final Runnable whileViewing(Runnable action) {

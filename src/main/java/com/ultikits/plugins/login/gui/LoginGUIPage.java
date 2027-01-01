@@ -161,6 +161,7 @@ public final class LoginGUIPage extends CredentialGuiPage {
         } else {
             // Clear password and show error
             passwordInput.setLength(0);
+            awaitNewInput();
             updatePasswordDisplay();
             player.sendMessage(result.getMessage());
             if (loginService.isLoginCommandAllowed() && !loginService.isLocked(player)) {
